@@ -7,13 +7,10 @@ import { UserPlus } from "lucide-react";
 function Following() {
   const userData = useSelector((state) => state.auth.userData);
   const [following, setFollowing] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(userData));
 
   useEffect(() => {
-    if (!userData) {
-      setLoading(false);
-      return;
-    }
+    if (!userData) return;
 
     const loadFollowing = async () => {
       try {

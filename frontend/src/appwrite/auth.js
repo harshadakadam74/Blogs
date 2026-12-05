@@ -34,7 +34,9 @@ async createAccount({ email, password, name }) {
         if (userAccount) {
             try {
                 await this.account.deleteSessions();
-            } catch (e) {}
+            } catch {
+                // Session cleanup is best-effort after account creation.
+            }
 
             return await this.login({ email, password });
         }

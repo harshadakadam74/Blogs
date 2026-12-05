@@ -4,7 +4,7 @@ import authService from "../../appwrite/auth";
 import { logout } from "../../Store/authSlice";
 import Button from "../Button";
 
-const LogoutBtn = ({ className = "" }) => {
+const LogoutBtn = () => {
   const dispatch = useDispatch();
 
   const logoutHandler = () => {

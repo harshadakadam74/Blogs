@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Button, Input, Select, RTE } from "../index";
 import appwriteService from "../../appwrite/config";
@@ -6,7 +6,16 @@ import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 
 const PostForm = ({ post }) => {
-  const { register, handleSubmit, setValue, control, getValues } = useForm({
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    control,
+    getValues,
+    formState: { errors, isSubmitting },
+    setError,
+    clearErrors,
+  } = useForm({
     defaultValues: {
       title: post?.title || "",
       slug: post?.slug || "",
@@ -19,6 +28,7 @@ const PostForm = ({ post }) => {
   });
 
   const titleValue = useWatch({ control, name: "title" });
+  const [imagePreview, setImagePreview] = useState("");
 
   const navigate = useNavigate();
 
@@ -26,40 +36,86 @@ const PostForm = ({ post }) => {
 
   const submit = async (data) => {
     try {
-      if (post) {
-        const file = data.image[0]
-          ? await appwriteService.uploadFile(data.image[0])
-          : null;
+      clearErrors("root");
 
-        if (file) {
-          await appwriteService.deleteFile(post.featuredImage);
+      if (!userData?.$id) {
+        setError("root", { message: "Please sign in again before publishing." });
+        return;
+      }
+
+      const plainContent = data.content?.replace(/<[^>]+>/g, "").trim();
+      if (!plainContent) {
+        setError("content", { message: "Content is required." });
+        return;
+      }
+
+      const selectedImage = data.image?.[0];
+      const postData = {
+        title: data.title.trim(),
+        content: data.content,
+        status: data.status,
+        category: data.category,
+        type: data.type,
+        featured: Boolean(data.featured),
+      };
+
+      if (post) {
+        let featuredImage = post.featuredImage;
+
+        if (selectedImage) {
+          const file = await appwriteService.uploadFile(selectedImage);
+          if (!file) {
+            setError("root", { message: "Could not upload the featured image." });
+            return;
+          }
+          featuredImage = file.$id;
         }
 
         const dbPost = await appwriteService.updatePost(post.$id, {
-          ...data,
-          featuredImage: file ? file.$id : post.featuredImage,
+          ...postData,
+          featuredImage,
+        });
+
+        if (dbPost) {
+          if (selectedImage && post.featuredImage !== featuredImage) {
+            await appwriteService.deleteFile(post.featuredImage);
+          }
+          navigate(`/post/${dbPost.$id}`);
+        } else {
+          if (selectedImage) {
+            await appwriteService.deleteFile(featuredImage);
+          }
+          setError("root", { message: "Could not update the story. Please try again." });
+        }
+      } else {
+        if (!selectedImage) {
+          setError("image", { message: "Featured image is required." });
+          return;
+        }
+
+        const file = await appwriteService.uploadFile(selectedImage);
+        if (!file) {
+          setError("root", { message: "Could not upload the featured image." });
+          return;
+        }
+
+        const dbPost = await appwriteService.createPost({
+          ...postData,
+          slug: data.slug,
+          featuredImage: file.$id,
+          userId: userData.$id,
         });
 
         if (dbPost) {
           navigate(`/post/${dbPost.$id}`);
-        }
-      } else {
-        const file = await appwriteService.uploadFile(data.image[0]);
-
-        if (file) {
-          const dbPost = await appwriteService.createPost({
-            ...data,
-            featuredImage: file.$id,
-            userId: userData.$id,
-          });
-
-          if (dbPost) {
-            navigate(`/post/${dbPost.$id}`);
-          }
+        } else {
+          await appwriteService.deleteFile(file.$id);
+          setError("root", { message: "Could not publish the story. Please try again." });
         }
       }
     } catch (error) {
       console.log("Post Error:", error);
+      setError("root", { message: "Something went wrong. Please try again." });
     }
   };
 
@@ -76,16 +132,22 @@ const PostForm = ({ post }) => {
   }, []);
 
   useEffect(() => {
-    if (titleValue !== undefined) {
+    if (!post && titleValue !== undefined) {
       setValue("slug", slugTransform(titleValue), {
         shouldValidate: true,
       });
     }
-  }, [titleValue, slugTransform, setValue]);
+  }, [post, titleValue, slugTransform, setValue]);
+
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
 
   return (
     <div className="mx-auto w-full max-w-7xl px-3 py-6 sm:px-5 lg:px-8">
-      <div className=" rounded-4xl border border-pink-100/80 bg-linear-to-br from-pink-50 via-white to-orange-50 p-p shadow-[0_20px_80px_-25px_rgba(217,70,239,0.35)]">
+      <div className=" rounded-4xl border border-pink-100/80 bg-linear-to-br from-pink-50 via-white to-orange-50 p-1 shadow-[0_20px_80px_-25px_rgba(217,70,239,0.35)]">
         <form
           onSubmit={handleSubmit(submit)}
           className="flex flex-col gap-4 rounded-[31px] bg-white/90 p-4 sm:p-6 lg:flex-row lg:p-8"
@@ -110,19 +172,32 @@ const PostForm = ({ post }) => {
             <Input
               label="Title"
               placeholder="Give your story a beautiful title..."
-              {...register("title", { required: true })}
+              {...register("title", {
+                required: "Title is required.",
+                validate: (value) => value.trim().length > 0 || "Title is required.",
+              })}
             />
+            {errors.title && (
+              <p className="mt-1 text-sm text-red-600">{errors.title.message}</p>
+            )}
 
             <Input
               label="Slug"
               placeholder="story-title"
-              {...register("slug", { required: true })}
+              readOnly={Boolean(post)}
+              {...register("slug", {
+                required: "Slug is required.",
+                validate: (value) => value.trim().length > 0 || "Slug is required.",
+              })}
               onInput={(e) =>
                 setValue("slug", slugTransform(e.currentTarget.value), {
                   shouldValidate: true,
                 })
               }
             />
+            {errors.slug && (
+              <p className="mt-1 text-sm text-red-600">{errors.slug.message}</p>
+            )}
 
             <div className="rounded-2xl overflow-hidden border border-gray-200">
               <RTE
@@ -132,6 +207,9 @@ const PostForm = ({ post }) => {
                 defaultValue={getValues("content")}
               />
             </div>
+            {errors.content && (
+              <p className="mt-1 text-sm text-red-600">{errors.content.message}</p>
+            )}
           </div>
         </div>
 
@@ -151,16 +229,30 @@ const PostForm = ({ post }) => {
             type="file"
             accept="image/png, image/jpg, image/jpeg, image/webp"
             className="mb-6"
+            onInput={(event) => {
+              const file = event.currentTarget.files?.[0];
+              if (file instanceof File) {
+                if (imagePreview) URL.revokeObjectURL(imagePreview);
+                setImagePreview(URL.createObjectURL(file));
+              }
+            }}
             {...register("image", {
               required: !post,
+              validate: (files) =>
+                !files?.length ||
+                ["image/png", "image/jpeg", "image/webp"].includes(files[0].type) ||
+                "Please choose a PNG, JPG, or WebP image.",
             })}
           />
+          {errors.image && (
+            <p className="-mt-4 mb-6 text-sm text-red-600">{errors.image.message}</p>
+          )}
 
-          {post && (
+          {(imagePreview || post) && (
             <div className="mb-6">
               <img
-                src={appwriteService.getFilePreview(post.featuredImage)}
-                alt={post.title}
+                src={imagePreview || appwriteService.getFilePreview(post.featuredImage)}
+                alt={post?.title || "Selected featured image"}
                 className="
 w-full
 aspect-4/3
@@ -179,7 +271,6 @@ duration-300
 
           <Select
             options={[
-              "Select Category",
               "Technology",
               "Programming",
               "AI",
@@ -190,9 +281,11 @@ duration-300
             className="mb-6"
             {...register("category", {
               required: true,
-              validate: (value) => value !== "Select Category",
             })}
           />
+          {errors.category && (
+            <p className="-mt-4 mb-6 text-sm text-red-600">Category is required.</p>
+          )}
 
           <Select
             options={["Story", "Guide", "Tutorial", "Opinion", "News"]}
@@ -243,10 +336,20 @@ duration-300
 
           <Button
             type="submit"
+            disabled={isSubmitting}
             className="w-full rounded-full bg-linear-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] py-4 text-sm font-bold tracking-wide text-white shadow-xl transition-all duration-300 hover:brightness-110 hover:shadow-2xl active:scale-95"
           >
-            {post ? "Update Story" : "Publish Story"}
+            {isSubmitting
+              ? post
+                ? "Updating..."
+                : "Publishing..."
+              : post
+                ? "Update Story"
+                : "Publish Story"}
           </Button>
+          {errors.root && (
+            <p className="mt-4 text-center text-sm text-red-600">{errors.root.message}</p>
+          )}
         </div>
         </form>
       </div>

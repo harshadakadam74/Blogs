@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import authService from "../appwrite/auth";
 import { KeyRound } from "lucide-react";

@@ -1,7 +1,7 @@
-require("dotenv").config();
-
-const http = require("http");
-const OpenAI = require("openai");
+/* global process */
+import "dotenv/config";
+import http from "http";
+import OpenAI from "openai";
 
 const PORT = 8787;
 

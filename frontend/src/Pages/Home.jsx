@@ -63,22 +63,6 @@ const Home = () => {
     return () => clearInterval(autoSlide);
   }, [featuredPosts]);
 
-  const scroll = (direction) => {
-    if (!scrollRef.current) return;
-
-    const firstCard = scrollRef.current.children[0];
-
-    if (!firstCard) return;
-
-    const gap = 24;
-    const cardWidth = firstCard.getBoundingClientRect().width + gap;
-
-    scrollRef.current.scrollBy({
-      left: direction === "left" ? -cardWidth : cardWidth,
-      behavior: "smooth",
-    });
-  };
-
   if (posts.length === 0) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-pink-50 via-white to-purple-50 pt-24 px-4">

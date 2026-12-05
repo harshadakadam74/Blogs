@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSelector } from "react-redux";
 import { Button, Container } from "../Components";
 import appwriteService from "../appwrite/config";
@@ -7,16 +7,10 @@ import { Image } from "lucide-react";
 function EditProfile() {
   const userData = useSelector((state) => state.auth.userData);
 
-  const [name, setName] = useState("");
+  const [name, setName] = useState(userData?.name || "");
   const [avatar, setAvatar] = useState(null);
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (userData?.name) {
-      setName(userData.name);
-    }
-  }, [userData]);
 
   const handleAvatarChange = (e) => {
     const file = e.target.files?.[0];

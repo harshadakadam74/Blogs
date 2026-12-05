@@ -26,10 +26,6 @@ function Settings() {
   const [followers, setFollowers] = useState(0);
   const [following, setFollowing] = useState(0);
 
-  const [emailNotifications, setEmailNotifications] = useState(false);
-
-  const [newFollowerAlerts, setNewFollowerAlerts] = useState(false);
-
   useEffect(() => {
     if (!userData) return;
 
@@ -58,27 +54,6 @@ function Settings() {
     return () => {
       isMounted = false;
     };
-  }, [userData]);
-
-  useEffect(() => {
-    const loadSettings = async () => {
-      try {
-        const settings = await appwriteService.getNotificationSettings(
-          userData.$id,
-        );
-
-        if (settings) {
-          setEmailNotifications(settings.emailNotifications);
-          setNewFollowerAlerts(settings.newFollowerAlerts);
-        }
-      } catch (error) {
-        console.log(error);
-      }
-    };
-
-    if (userData?.$id) {
-      loadSettings();
-    }
   }, [userData]);
 
 

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Mail } from "lucide-react";
 import authService from "../appwrite/auth";

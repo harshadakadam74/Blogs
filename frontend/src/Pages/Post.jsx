@@ -146,7 +146,7 @@ const Post = () => {
         heading.id = heading.textContent
           .toLowerCase()
           .replace(/\s+/g, "-")
-          .replace(/[^a-z0-9\-]/g, "");
+          .replace(/[^a-z0-9-]/g, "");
       }
       return {
         id: heading.id,

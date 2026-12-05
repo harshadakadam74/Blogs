@@ -1,4 +1,3 @@
-import React from "react";
 import { Editor } from "@tinymce/tinymce-react";
 import { Controller } from "react-hook-form";
 
@@ -10,10 +9,10 @@ export default function RTE({ name, control, label, defaultValue = "" }) {
       <Controller
         name={name || "content"}
         control={control}
-        render={({ field: { onChange } }) => (
+        render={({ field: { onChange, onBlur, value } }) => (
           <Editor
             apiKey={import.meta.env.VITE_TINYMCE_API_KEY}
-            initialValue={defaultValue}
+            value={value ?? defaultValue}
             init={{
               height: 600,
               menubar: true,
@@ -85,6 +84,7 @@ export default function RTE({ name, control, label, defaultValue = "" }) {
     `,
             }}
             onEditorChange={onChange}
+            onBlur={onBlur}
           />
         )}
       />

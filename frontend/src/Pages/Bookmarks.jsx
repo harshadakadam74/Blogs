@@ -7,13 +7,10 @@ import { Bookmark } from "lucide-react";
 function Bookmarks() {
   const userData = useSelector((state) => state.auth.userData);
   const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(userData));
 
   useEffect(() => {
-    if (!userData) {
-      setLoading(false);
-      return;
-    }
+    if (!userData) return;
 
     const loadBookmarks = async () => {
       try {
