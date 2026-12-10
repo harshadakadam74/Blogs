@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Mail } from "lucide-react";
-import authService from "../appwrite/auth";
+import authService from "../services/auth";
 
 function ForgotPassword() {
   const { register, handleSubmit } = useForm();

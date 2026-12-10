@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSelector } from "react-redux";
 import { Button, Container } from "../Components";
-import appwriteService from "../appwrite/config";
+import appwriteService from "../services/api";
 import { Image } from "lucide-react";
 
 function EditProfile() {

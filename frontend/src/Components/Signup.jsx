@@ -1,5 +1,5 @@
 import { useState } from "react";
-import authService from "../appwrite/auth";
+import authService from "../services/auth";
 import { Link, useNavigate } from "react-router-dom";
 import { login } from "../Store/authSlice";
 import { Button, Input } from "./index";

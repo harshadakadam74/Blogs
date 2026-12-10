@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { Button, Container } from "../Components";
-import appwriteService from "../appwrite/config";
+import appwriteService from "../services/api";
 import { Image } from "lucide-react";
 
 function Profile() {

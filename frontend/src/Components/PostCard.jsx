@@ -1,4 +1,4 @@
-import appwriteService from "../appwrite/config";
+import appwriteService from "../services/api";
 import { Link } from "react-router-dom";
 
 const PostCard = ({ $id, title, featuredImage, category, featured }) => {

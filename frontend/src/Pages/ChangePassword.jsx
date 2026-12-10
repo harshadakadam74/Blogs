@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import authService from "../appwrite/auth";
+import authService from "../services/auth";
 import { KeyRound } from "lucide-react";
 
 function ChangePassword() {

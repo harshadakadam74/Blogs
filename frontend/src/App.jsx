@@ -3,7 +3,7 @@ import { useDispatch } from "react-redux";
 
 import { Outlet } from "react-router-dom";
 
-import authService from "./appwrite/auth";
+import authService from "./services/auth";
 
 import { login, logout } from "./Store/authSlice";
 

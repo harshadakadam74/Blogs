@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Container, PostForm } from "../Components";
-import appwriteService from "../appwrite/config";
+import appwriteService from "../services/api";
 import { useNavigate, useParams } from "react-router-dom";
 import { Pencil } from "lucide-react";
 

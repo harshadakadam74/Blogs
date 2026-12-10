@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { Container, PostCard } from "../Components";
-import appwriteService from "../appwrite/config";
+import appwriteService from "../services/api";
 import { Bookmark } from "lucide-react";
 
 function Bookmarks() {

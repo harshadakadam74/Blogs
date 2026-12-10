@@ -36,6 +36,7 @@ import NotificationSettings from "./Components/Settings/NotificationSettings";
 import AppearanceSettings from "./Components/Settings/AppearanceSettings";
 import AccountStats from "./Components/Settings/AccountStats";
 import ForgotPassword from "./Pages/ForgotPassword";
+import ResetPassword from "./Pages/ResetPassword";
 import ChangePassword from "./Pages/ChangePassword";
 import EditProfile from "./Pages/EditProfile";
 import NotFound from "./Pages/NotFound";
@@ -215,6 +216,15 @@ const router = createBrowserRouter(
         element={
           <AuthLayout authentication={false}>
             <ForgotPassword />
+          </AuthLayout>
+        }
+      />
+
+      <Route
+        path="/reset-password"
+        element={
+          <AuthLayout authentication={false}>
+            <ResetPassword />
           </AuthLayout>
         }
       />

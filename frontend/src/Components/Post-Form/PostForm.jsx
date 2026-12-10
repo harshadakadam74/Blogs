@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Button, Input, Select, RTE } from "../index";
-import appwriteService from "../../appwrite/config";
+import appwriteService from "../../services/api";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 

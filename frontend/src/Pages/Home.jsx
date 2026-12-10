@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import appwriteService from "../appwrite/config";
+import appwriteService from "../services/api";
 import { Button, Container, PostCard } from "../Components";
 import { Link } from "react-router-dom";
 import {

@@ -1,6 +1,6 @@
 import { useDispatch } from "react-redux";
 import { LogOut } from "lucide-react";
-import authService from "../../appwrite/auth";
+import authService from "../../services/auth";
 import { logout } from "../../Store/authSlice";
 import Button from "../Button";
 

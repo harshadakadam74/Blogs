@@ -1,72 +1,38 @@
-# ✨ Scriptora
+# Scriptora
 
-Scriptora is a modern, full-stack social storytelling platform where users can create, share, and manage their posts with a clean Instagram-like interface.
+Scriptora is a social storytelling platform with a React frontend, an Express API, MongoDB persistence, and an AI writing studio.
 
-Built with a focus on **beautiful UI, smooth UX, and scalable architecture**, Scriptora combines authentication, profile management, notifications, and security settings into one seamless experience.
+## Stack
 
----
+- React, Vite, Tailwind CSS
+- Express API in `scriptora-ai-server`
+- MongoDB for users, sessions, posts, likes, comments, follows, bookmarks, and settings
+- MongoDB GridFS for uploaded post images and avatars
+- Gemini API for the AI writing assistant
 
-## 🚀 Features
+## Run locally
 
-### 👤 User System
-- User authentication (Login / Signup)
-- Profile management
-- Avatar upload & update
-- Secure session handling
+1. Start MongoDB locally or create a MongoDB Atlas database.
+2. In `scriptora-ai-server`, install dependencies and copy `.env.sample` to `.env`. If `.env` already exists, preserve its secrets and add any missing settings from `.env.sample`. Set `MONGODB_URI`; set `FRONTEND_URL=http://localhost:5173`. Set `GEMINI_API_KEY` to enable AI. Configure `SMTP_*` to enable password reset email.
+3. Start the API:
 
-### 📝 Posts System
-- Create, edit, and delete posts
-- Image upload support
-- Clean feed-style layout
+   ```sh
+   cd scriptora-ai-server
+   npm install
+   npm run dev
+   ```
 
-### 🔔 Notifications
-- Email notifications toggle
-- New follower alerts
-- Simple and intuitive settings UI
+4. In `frontend`, copy `.env.sample` to `.env`, install dependencies, and start Vite:
 
-### 🔐 Security
-- Change password feature
-- Email verification status
-- Two-factor authentication (UI ready / extendable)
+   ```sh
+   cd frontend
+   npm install
+   npm run dev
+   ```
 
-### 🎨 Appearance
-- Light / Dark mode toggle
-- Persistent theme using `localStorage`
-- Instagram-style UI system
+During local development, Vite proxies `/api` requests to the backend at `http://localhost:8788`, avoiding browser CORS issues. Set `VITE_API_BASE_URL` only when the API is hosted at a different origin, and set the backend's `FRONTEND_URL` to the frontend origin.
+After starting the backend, `http://localhost:8788/api/health` should return `{"status":"ok"}`. The backend uses port `8788` by default to avoid conflicting with older local AI servers on port `8787`.
 
----
+Authentication uses secure, HTTP-only server sessions. Password reset links require SMTP configuration. Uploaded images are stored in MongoDB GridFS.
 
-## 🧑‍💻 Tech Stack
-
-- ⚛️ React.js
-- 🎨 Tailwind CSS
-- 🔥 Lucide Icons
-- 🌐 React Router DOM
-- 🗄️ Appwrite (Auth + Database + Storage)
-
----
-
-## 📁 Project Structure
-
-src/
-│
-├── components/
-│ ├── AvatarSettings.jsx
-│ ├── NotificationSettings.jsx
-│ ├── SecuritySettings.jsx
-│ ├── AppearanceSettings.jsx
-│
-├── pages/
-│ ├── Home.jsx
-│ ├── Profile.jsx
-│ ├── Settings.jsx
-│
-├── appwrite/
-│ ├── config.js
-│ ├── auth.js
-│
-├── redux/
-│ ├── store.js
-│ ├── authSlice.js
-│
-└── App.jsx
+The MongoDB database starts empty; existing Appwrite records and uploaded files are not automatically migrated.

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { useNavigate, Link } from "react-router-dom";
-import appwriteService from "../appwrite/config";
-import authService from "../appwrite/auth";
+import appwriteService from "../services/api";
+import authService from "../services/auth";
 import {
   LogOut,
   UserPen,

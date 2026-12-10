@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { Container } from "../Components";
-import appwriteService from "../appwrite/config";
+import appwriteService from "../services/api";
 import { UserPlus } from "lucide-react";
 
 function Following() {

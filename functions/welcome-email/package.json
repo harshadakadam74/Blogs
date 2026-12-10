@@ -1,8 +1,0 @@
-{
-  "name": "welcome-email",
-  "version": "1.0.0",
-  "main": "main.js",
-  "dependencies": {
-    "node-appwrite": "^9.0.0"
-  }
-}

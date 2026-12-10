@@ -1,8 +1,9 @@
-const BASE_URL = typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.DEV ? 'http://localhost:8787' : '';
+import { API_BASE_URL } from "./api";
 
 export async function askAI({ prompt, content = "", title = "", selectedText = "" }) {
-  const response = await fetch(`${BASE_URL}/api/ai/chat`, {
+  const response = await fetch(`${API_BASE_URL}/api/ai/chat`, {
     method: "POST",
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
     },
@@ -20,8 +21,9 @@ export async function askAI({ prompt, content = "", title = "", selectedText = "
 export function askAIStream({ prompt, content = "", title = "", selectedText = "", onMessage, onError, onDone }) {
   const controller = new AbortController();
 
-  fetch(`${BASE_URL}/api/ai/chat?stream=true`, {
+  fetch(`${API_BASE_URL}/api/ai/chat?stream=true`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ prompt, content, title, selectedText }),
     signal: controller.signal,
