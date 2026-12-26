@@ -9,7 +9,7 @@ import { useForm } from "react-hook-form";
 function Login() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  const { register, handleSubmit } = useForm();
+  const { register, handleSubmit, formState: { isSubmitting, errors } } = useForm();
   const [error, setError] = useState("");
 
   const login = async (data) => {
@@ -140,6 +140,9 @@ function Login() {
               },
             })}
           />
+          {errors.email && (
+            <p className="text-sm text-red-500">{errors.email.message}</p>
+          )}
 
           <Input
             label="Password"
@@ -148,8 +151,15 @@ function Login() {
             autoComplete="current-password"
             {...register("password", {
               required: "Password is required",
+              minLength: {
+                value: 8,
+                message: "Password must be at least 8 characters",
+              },
             })}
           />
+          {errors.password && (
+            <p className="text-sm text-red-500">{errors.password.message}</p>
+          )}
           <div className="flex items-center justify-between text-sm mt-2">
             <label
               className="
@@ -195,8 +205,8 @@ function Login() {
             </Link>
           </div>
 
-          <Button type="submit" className="w-full rounded-xl">
-            Sign In
+          <Button type="submit" className="w-full rounded-xl" disabled={isSubmitting}>
+            {isSubmitting ? "Signing In..." : "Sign In"}
           </Button>
           <div className="flex items-center my-2">
             <div className="flex-1 border-t border-gray-200"></div>
@@ -205,6 +215,8 @@ function Login() {
           </div>
 
           <button
+            type="button"
+            onClick={() => setError("Google sign-in is not configured yet.")}
             className="
     w-full
     border

@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import authService from "../services/auth";
 
 function ResetPassword() {
-  const { register, handleSubmit } = useForm();
+  const { register, handleSubmit, getValues, formState: { isSubmitting } } = useForm();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [error, setError] = useState("");
@@ -41,8 +41,19 @@ function ResetPassword() {
             className="w-full rounded-2xl border border-pink-100 bg-white/80 px-4 py-3 outline-none focus:ring-4 focus:ring-pink-100"
             {...register("password", { required: true, minLength: 8 })}
           />
+          <input
+            type="password"
+            autoComplete="new-password"
+            placeholder="Confirm new password"
+            className="w-full rounded-2xl border border-pink-100 bg-white/80 px-4 py-3 outline-none focus:ring-4 focus:ring-pink-100"
+            {...register("confirmPassword", {
+              required: true,
+              validate: (value) => value === getValues("password") || "Passwords do not match",
+            })}
+          />
           <button
             type="submit"
+            disabled={isSubmitting}
             className="w-full rounded-2xl py-3 font-semibold text-white bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF]"
           >
             Set New Password

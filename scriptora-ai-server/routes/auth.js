@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } fr
 import { promisify } from "node:util";
 import express from "express";
 import nodemailer from "nodemailer";
+import { ObjectId } from "mongodb";
 import { getDatabase } from "../db.js";
 import { getSessionToken, requireAuth, sessionCookieOptions } from "../middleware/auth.js";
 
@@ -31,6 +32,7 @@ async function hashPassword(password) {
 }
 
 async function verifyPassword(password, storedHash) {
+  if (typeof storedHash !== "string") return false;
   const [saltHex, hashHex] = storedHash.split(":");
   if (!saltHex || !hashHex) return false;
   const expected = Buffer.from(hashHex, "hex");
@@ -116,7 +118,14 @@ router.post("/login", async (req, res) => {
   return res.json({ user: publicUser(user) });
 });
 
-router.get("/me", requireAuth, (req, res) => res.json({ user: publicUser(req.user) }));
+router.get(
+  "/me",
+  (req, res, next) => {
+    if (!getSessionToken(req)) return res.json({ user: null });
+    return requireAuth(req, res, next);
+  },
+  (req, res) => res.json({ user: publicUser(req.user) }),
+);
 
 router.post("/logout", async (req, res) => {
   const token = getSessionToken(req);

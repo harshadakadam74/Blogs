@@ -14,17 +14,25 @@ export class ApiError extends Error {
 export async function apiRequest(path, options = {}) {
   const { body, headers = {}, ...requestOptions } = options;
   const isFormData = body instanceof FormData;
-  const response = await fetch(`${API_BASE_URL}/api${path}`, {
-    ...requestOptions,
-    credentials: "include",
-    headers: {
-      ...(body !== undefined && !isFormData ? { "Content-Type": "application/json" } : {}),
-      ...headers,
-    },
-    ...(body !== undefined
-      ? { body: isFormData ? body : JSON.stringify(body) }
-      : {}),
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api${path}`, {
+      ...requestOptions,
+      credentials: "include",
+      headers: {
+        ...(body !== undefined && !isFormData ? { "Content-Type": "application/json" } : {}),
+        ...headers,
+      },
+      ...(body !== undefined
+        ? { body: isFormData ? body : JSON.stringify(body) }
+        : {}),
+    });
+  } catch {
+    throw new ApiError(
+      "Cannot reach the Scriptora server. Start it and check its MongoDB connection.",
+      0,
+    );
+  }
 
   const responseText = response.status === 204 ? "" : await response.text();
   let responseBody = null;
@@ -35,7 +43,7 @@ export async function apiRequest(path, options = {}) {
       if (!response.ok) {
         const message =
           import.meta.env.DEV && response.status === 502
-            ? "Backend is unavailable on port 8788. Start scriptora-ai-server and check its MongoDB connection."
+            ? "Backend is unavailable on port 8787. Start scriptora-ai-server and check its MongoDB connection."
             : `API returned HTTP ${response.status} with an invalid response.`;
         throw new ApiError(message, response.status);
       }

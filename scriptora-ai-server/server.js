@@ -35,7 +35,7 @@ app.use("/api", dataRouter);
 app.use("/api/files", filesRouter);
 app.use("/api/ai", aiRouter);
 
-const PORT = Number(process.env.PORT) || 8788;
+const PORT = Number(process.env.PORT) || 8787;
 
 app.use((error, _req, res, _next) => {
   console.error("API error:", error);

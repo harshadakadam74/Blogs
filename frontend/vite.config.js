@@ -8,7 +8,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://localhost:8788',
+        target: 'http://localhost:8787',
         changeOrigin: true,
         configure(proxy) {
           proxy.on('error', (_error, _request, response) => {
@@ -17,7 +17,7 @@ export default defineConfig({
             response.end(
               JSON.stringify({
                 error:
-                  'Scriptora backend is unavailable on port 8788. Start scriptora-ai-server and check its MongoDB connection.',
+                  'Scriptora backend is unavailable on port 8787. Start scriptora-ai-server and check its MongoDB connection.',
               }),
             );
           });

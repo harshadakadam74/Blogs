@@ -1,5 +1,36 @@
 import { API_BASE_URL } from "./api";
 
+async function getErrorMessage(response, fallback) {
+  const text = await response.text();
+  if (!text) return fallback;
+
+  try {
+    const data = JSON.parse(text);
+    return data.error || data.message || fallback;
+  } catch {
+    return text;
+  }
+}
+
+function deliverStreamData(line, onMessage) {
+  const data = line.replace(/^data:\s*/i, "").trim();
+  if (!data || data === "[DONE]") return;
+
+  let parsed;
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    parsed = null;
+  }
+
+  if (parsed && typeof parsed === "object" && typeof parsed.error === "string") {
+    throw new Error(parsed.error);
+  }
+
+  const text = typeof parsed === "string" ? parsed : data;
+  if (text && onMessage) onMessage(text);
+}
+
 export async function askAI({ prompt, content = "", title = "", selectedText = "" }) {
   const response = await fetch(`${API_BASE_URL}/api/ai/chat`, {
     method: "POST",
@@ -11,8 +42,7 @@ export async function askAI({ prompt, content = "", title = "", selectedText = "
   });
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(error || "AI service request failed");
+    throw new Error(await getErrorMessage(response, "AI service request failed"));
   }
 
   return response.json();
@@ -30,8 +60,7 @@ export function askAIStream({ prompt, content = "", title = "", selectedText = "
   })
     .then(async (res) => {
       if (!res.ok) {
-        const text = await res.text();
-        throw new Error(text || "AI stream request failed");
+        throw new Error(await getErrorMessage(res, "AI stream request failed"));
       }
 
       if (!res.body) {
@@ -54,17 +83,13 @@ export function askAIStream({ prompt, content = "", title = "", selectedText = "
           buffer = lines.pop() || "";
 
           for (const line of lines) {
-            const cleaned = line.replace(/^data:\s*/i, "").trim();
-            if (!cleaned || cleaned === "[DONE]") continue;
-            if (onMessage) onMessage(cleaned);
+            deliverStreamData(line, onMessage);
           }
         }
       }
 
-      if (buffer.trim()) {
-        const cleaned = buffer.replace(/^data:\s*/i, "").trim();
-        if (cleaned && cleaned !== "[DONE]" && onMessage) onMessage(cleaned);
-      }
+      buffer += decoder.decode();
+      if (buffer.trim()) deliverStreamData(buffer, onMessage);
 
       if (onDone) onDone();
     })

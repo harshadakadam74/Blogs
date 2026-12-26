@@ -10,15 +10,15 @@ const Signup = () => {
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const dispatch = useDispatch();
-  const { register, handleSubmit } = useForm();
+  const { register, handleSubmit, formState: { isSubmitting } } = useForm();
 
   const create = async (data) => {
     setError("");
     try {
-      const userData = await authService.createAccount(data);
-      if (userData) {
-        const userData = await authService.getCurrentUser();
-        if (userData) dispatch(login(userData));
+      const createdUser = await authService.createAccount(data);
+      if (createdUser) {
+        const currentUser = await authService.getCurrentUser();
+        if (currentUser) dispatch(login(currentUser));
         navigate("/");
       }
     } catch (error) {
@@ -114,18 +114,23 @@ const Signup = () => {
             type="password"
             placeholder="Enter your password"
             {...register("password", {
-              required: true,
+              required: "Password is required",
+              minLength: {
+                value: 8,
+                message: "Password must be at least 8 characters",
+              },
             })}
           />
 
           <Button
             type="submit"
+            disabled={isSubmitting}
             className="
           w-full  
           rounded-xl
         "
           >
-            Create Account
+            {isSubmitting ? "Creating Account..." : "Create Account"}
           </Button>
         </form>
       </div>

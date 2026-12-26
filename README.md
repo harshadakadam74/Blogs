@@ -30,8 +30,8 @@ Scriptora is a social storytelling platform with a React frontend, an Express AP
    npm run dev
    ```
 
-During local development, Vite proxies `/api` requests to the backend at `http://localhost:8788`, avoiding browser CORS issues. Set `VITE_API_BASE_URL` only when the API is hosted at a different origin, and set the backend's `FRONTEND_URL` to the frontend origin.
-After starting the backend, `http://localhost:8788/api/health` should return `{"status":"ok"}`. The backend uses port `8788` by default to avoid conflicting with older local AI servers on port `8787`.
+During local development, Vite proxies `/api` requests to the backend at `http://localhost:8787`, avoiding browser CORS issues. Set `VITE_API_BASE_URL` only when the API is hosted at a different origin, and set the backend's `FRONTEND_URL` to the frontend origin.
+After starting the backend, `http://localhost:8787/api/health` should return `{"status":"ok"}`.
 
 Authentication uses secure, HTTP-only server sessions. Password reset links require SMTP configuration. Uploaded images are stored in MongoDB GridFS.
 

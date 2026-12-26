@@ -30,6 +30,7 @@ const App = () => {
             })
             .catch((error) => {
                 console.log("Auth Error:", error);
+                dispatch(logout());
             })
             .finally(() => {
                 setLoading(false);
