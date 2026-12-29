@@ -1,6 +1,8 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
+import bcrypt from "bcryptjs";
 import express from "express";
+import rateLimit from "express-rate-limit";
 import nodemailer from "nodemailer";
 import { ObjectId } from "mongodb";
 import { getDatabase } from "../db.js";
@@ -10,6 +12,18 @@ const router = express.Router();
 const scrypt = promisify(scryptCallback);
 const sessionDurationMs = 30 * 24 * 60 * 60 * 1000;
 const resetDurationMs = 60 * 60 * 1000;
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many authentication requests. Try again later." },
+});
+
+router.use(
+  ["/signup", "/login", "/forgot-password", "/reset-password"],
+  authRateLimiter,
+);
 
 function publicUser(user) {
   return {
@@ -26,18 +40,30 @@ function hashToken(token) {
 }
 
 async function hashPassword(password) {
-  const salt = randomBytes(16);
-  const hash = await scrypt(password, salt, 64);
-  return `${salt.toString("hex")}:${hash.toString("hex")}`;
+  return bcrypt.hash(password, 12);
 }
 
 async function verifyPassword(password, storedHash) {
-  if (typeof storedHash !== "string") return false;
+  if (typeof password !== "string" || password.length > 128 || typeof storedHash !== "string") {
+    return false;
+  }
+  if (/^\$2[aby]\$/.test(storedHash)) {
+    return bcrypt.compare(password, storedHash);
+  }
+
   const [saltHex, hashHex] = storedHash.split(":");
   if (!saltHex || !hashHex) return false;
+  const salt = Buffer.from(saltHex, "hex");
   const expected = Buffer.from(hashHex, "hex");
-  const actual = await scrypt(password, Buffer.from(saltHex, "hex"), expected.length);
+  if (salt.length !== 16 || expected.length !== 64) return false;
+  const actual = await scrypt(password, salt, expected.length);
   return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
+function hasResetEmailConfiguration() {
+  return ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"].every(
+    (name) => Boolean(process.env[name]),
+  );
 }
 
 async function startSession(user, res) {
@@ -79,7 +105,7 @@ router.post("/signup", async (req, res) => {
   const normalizedEmail = String(email || "").trim().toLowerCase();
   const normalizedName = String(name || "").trim();
 
-  if (!normalizedName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || typeof password !== "string" || password.length < 8 || password.length > 128) {
+  if (!normalizedName || normalizedName.length > 80 || normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || typeof password !== "string" || password.length < 8 || password.length > 128) {
     return res.status(400).json({ error: "Enter a name, valid email, and password with at least 8 characters." });
   }
 
@@ -112,6 +138,13 @@ router.post("/login", async (req, res) => {
 
   if (!user || typeof password !== "string" || !(await verifyPassword(password, user.passwordHash))) {
     return res.status(401).json({ error: "Invalid email or password." });
+  }
+
+  if (!/^\$2[aby]\$/.test(user.passwordHash || "")) {
+    await getDatabase().collection("users").updateOne(
+      { _id: user._id, passwordHash: user.passwordHash },
+      { $set: { passwordHash: await hashPassword(password) } },
+    );
   }
 
   await startSession(user, res);
@@ -160,8 +193,12 @@ router.patch("/password", requireAuth, async (req, res) => {
 
 router.post("/forgot-password", async (req, res) => {
   const email = String(req.body?.email || "").trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ error: "Enter a valid email address." });
+  }
+
+  if (!hasResetEmailConfiguration()) {
+    return res.status(503).json({ error: "Password reset email is not configured." });
   }
 
   const user = await getDatabase().collection("users").findOne({ email });
@@ -203,9 +240,18 @@ router.post("/reset-password", async (req, res) => {
     return res.status(400).json({ error: "This password reset link is invalid or expired." });
   }
 
+  const passwordHash = await hashPassword(password);
+  const consumed = await resets.deleteOne({
+    _id: reset._id,
+    expiresAt: { $gt: new Date() },
+  });
+  if (!consumed.deletedCount) {
+    return res.status(400).json({ error: "This password reset link is invalid or expired." });
+  }
+
   await getDatabase().collection("users").updateOne(
     { _id: new ObjectId(reset.userId) },
-    { $set: { passwordHash: await hashPassword(password) } },
+    { $set: { passwordHash } },
   );
   await resets.deleteMany({ userId: reset.userId });
   await getDatabase().collection("sessions").deleteMany({ userId: reset.userId });

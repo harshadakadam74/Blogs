@@ -27,34 +27,46 @@ export function sessionCookieOptions() {
   };
 }
 
+async function loadSession(req) {
+  const token = getSessionToken(req);
+  if (!token) return null;
+
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const database = getDatabase();
+  const session = await database.collection("sessions").findOne({
+    tokenHash,
+    expiresAt: { $gt: new Date() },
+  });
+  if (!session || !ObjectId.isValid(session.userId)) return null;
+
+  const user = await database.collection("users").findOne({
+    _id: new ObjectId(session.userId),
+  });
+  return user ? { user, sessionId: session._id } : null;
+}
+
+export async function optionalAuth(req, _res, next) {
+  try {
+    const session = await loadSession(req);
+    if (session) {
+      req.user = session.user;
+      req.sessionId = session.sessionId;
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function requireAuth(req, res, next) {
   try {
-    const token = getSessionToken(req);
-    if (!token) {
-      return res.status(401).json({ error: "Authentication required" });
-    }
-
-    const tokenHash = createHash("sha256").update(token).digest("hex");
-    const database = getDatabase();
-    const session = await database.collection("sessions").findOne({
-      tokenHash,
-      expiresAt: { $gt: new Date() },
-    });
-
+    const session = await loadSession(req);
     if (!session) {
-      return res.status(401).json({ error: "Session expired. Please sign in again." });
+      return res.status(401).json({ error: "Authentication required. Please sign in again." });
     }
 
-    const user = await database.collection("users").findOne({
-      _id: new ObjectId(session.userId),
-    });
-
-    if (!user) {
-      return res.status(401).json({ error: "Account not found" });
-    }
-
-    req.user = user;
-    req.sessionId = session._id;
+    req.user = session.user;
+    req.sessionId = session.sessionId;
     return next();
   } catch (error) {
     return next(error);

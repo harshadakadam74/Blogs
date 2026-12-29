@@ -75,6 +75,8 @@ const apiService = {
   },
   getPost: (id) =>
     apiRequest(`/posts/${encodeURIComponent(id)}`),
+  getPostEngagement: (id) =>
+    apiRequest(`/posts/${encodeURIComponent(id)}/engagement`),
   getPosts: () => apiRequest("/posts"),
   getFeaturedPosts: () => apiRequest("/posts/featured"),
   toggleFeatured: (id, featured) =>

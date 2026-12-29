@@ -20,19 +20,38 @@ const AllPosts = () => {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
-    appwriteService.getPosts().then((posts) => {
-      if (posts) {
-        setPosts(posts.documents);
-      }
-      setLoading(false);
-    });
+    let active = true;
+    appwriteService.getPosts()
+      .then((result) => {
+        if (active) setPosts(result?.documents ?? []);
+      })
+      .catch((error) => {
+        if (active) setLoadError(error.message || "Posts could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filteredPosts = posts.filter((post) => {
     const searchValue = searchTerm.toLowerCase().trim();
-    const matchesSearch = post.title.toLowerCase().includes(searchValue);
+    const searchableText = [
+      post.title,
+      post.authorName,
+      post.category,
+      ...(Array.isArray(post.tags) ? post.tags : []),
+      post.content?.replace(/<[^>]+>/g, " "),
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    const matchesSearch = searchableText.includes(searchValue);
 
     if (selectedCategory === "All") {
       return matchesSearch;
@@ -203,7 +222,9 @@ const AllPosts = () => {
         </div>
 
         {/* Posts Grid */}
-        {posts.length > 0 ? (
+        {loadError ? (
+          <p className="py-16 text-center text-red-700" role="alert">{loadError}</p>
+        ) : posts.length > 0 ? (
           filteredPosts.length > 0 ? (
             <>
               {/* Feed Grid */}

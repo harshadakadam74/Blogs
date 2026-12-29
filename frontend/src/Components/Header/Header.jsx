@@ -172,7 +172,7 @@ transition
           <button
             onClick={() => setMenuOpen(!menuOpen)}
             className="
-    md:hidden
+    lg:hidden
     w-11
     h-11
     flex
@@ -219,7 +219,7 @@ transition
         {menuOpen && (
           <div
             className="
-      md:hidden
+      lg:hidden
       py-4
       w-full
       border-t

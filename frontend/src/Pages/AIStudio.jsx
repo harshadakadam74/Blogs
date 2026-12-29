@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import { Button } from "../Components";
 import {
-  AlertTriangle,
   ArrowRight,
   Bot,
-  CheckCircle2,
   SendHorizonal,
   Sparkles,
   UserRound,
@@ -139,35 +138,44 @@ const sidebarActions = [
   "Translate",
 ];
 
+function toolPrompt(tool) {
+  const prompts = {
+    "Generate Title": "Generate five concise, SEO-friendly title options for this blog.",
+    "Continue Writing": "Continue the blog in the same style, starting from its current ending.",
+    "Rewrite Content": "Rewrite the selected text clearly while preserving its meaning.",
+    "Improve Grammar": "Correct grammar, spelling, and punctuation in the selected text or blog.",
+    "Expand / Shorten": "Improve the blog's clarity and concision without inventing facts.",
+    "AI Summary": "Summarize this blog in three concise bullet points.",
+    "Smart Tags": "Suggest relevant keywords and tags based only on the blog content.",
+    "SEO Assistant": "Suggest an SEO title and meta description based on the blog content.",
+    "Blog Idea Generator": "Suggest five blog ideas related to the current title and content.",
+    "Improve paragraph": "Improve the selected paragraph while preserving its meaning.",
+    "Rewrite professionally": "Rewrite the selected text in a professional tone.",
+    "Generate title": "Generate five concise, SEO-friendly title options for this blog.",
+    "Continue writing": "Continue the blog in the same style, starting from its current ending.",
+    Summarize: "Summarize this blog in three concise bullet points.",
+    "Generate tags": "Suggest relevant keywords and tags based only on the blog content.",
+    "SEO check": "Review the blog's SEO and suggest practical improvements.",
+    Translate: "Translate the selected text or blog into the language requested in the prompt.",
+  };
+  return prompts[tool] || `Help me with this blog: ${tool}.`;
+}
+
 const AIStudio = () => {
   const userData = useSelector((state) => state.auth?.userData);
+  const navigate = useNavigate();
   const userName = userData?.name?.trim() || "User";
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeTool, setActiveTool] = useState("Generate Title");
-  const [seoScore] = useState(92);
-  const [seoIssues] = useState([
-    "Missing Alt Text",
-    "No Internal Links",
-    "Keyword appears only once",
-  ]);
-  const [readability] = useState({
-    level: "Easy",
-    passive: "6%",
-    paragraph: "Good",
-    complex: "3%",
-  });
-  const [history] = useState([
-    { time: "10:15", action: "Grammar fixed" },
-    { time: "10:20", action: "SEO improved" },
-    { time: "10:32", action: "Summary added" },
-  ]);
-  const [draftContent] = useState("");
-  const [selectedText] = useState("");
+  const [title, setTitle] = useState("");
+  const [draftContent, setDraftContent] = useState("");
+  const [selectedText, setSelectedText] = useState("");
   const [messages, setMessages] = useState([
     {
+      id: "welcome",
       role: "assistant",
       content:
-        "Hi! I can help you rewrite, summarize, brainstorm, and polish your writing in real time. Ask me anything.",
+        "I can help with your current title and draft. Add content to the editor or ask for a new idea.",
     },
   ]);
   const [inputValue, setInputValue] = useState("");
@@ -175,6 +183,13 @@ const AIStudio = () => {
   const [chatError, setChatError] = useState("");
   const streamControllerRef = useRef(null);
   const messageEndRef = useRef(null);
+  const messageIdRef = useRef(0);
+  const plainDraft = draftContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const wordCount = plainDraft ? plainDraft.split(" ").length : 0;
+  const readingMinutes = Math.max(1, Math.ceil(wordCount / 200));
+  const latestResponse = [...messages].reverse().find(
+    (message) => message.role === "assistant" && message.content,
+  )?.content || "";
 
   useEffect(() => {
     messageEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -187,22 +202,17 @@ const AIStudio = () => {
     [],
   );
 
-  const handleAsk = async (promptOverride) => {
+  const handleAsk = async (promptOverride, toolTitle) => {
     const prompt = (promptOverride ?? inputValue).trim();
     if (!prompt || isLoading) return;
+    if (toolTitle) setActiveTool(toolTitle);
 
-    const userMessage = { role: "user", content: prompt };
-    let assistantIndex = -1;
-
-    setMessages((prev) => {
-      const nextMessages = [
-        ...prev,
-        userMessage,
-        { role: "assistant", content: "" },
-      ];
-      assistantIndex = nextMessages.length - 1;
-      return nextMessages;
-    });
+    const assistantId = `assistant-${++messageIdRef.current}`;
+    setMessages((prev) => [
+      ...prev,
+      { id: `user-${messageIdRef.current}`, role: "user", content: prompt },
+      { id: assistantId, role: "assistant", content: "" },
+    ]);
     setInputValue("");
     setChatError("");
     setIsLoading(true);
@@ -213,19 +223,16 @@ const AIStudio = () => {
     const controller = askAIStream({
       prompt,
       content: draftContent,
-      title: "",
+      title,
       selectedText,
       onMessage: (chunk) => {
         streamedText += chunk;
         setMessages((prev) => {
-          const nextMessages = [...prev];
-          if (nextMessages[assistantIndex]) {
-            nextMessages[assistantIndex] = {
-              ...nextMessages[assistantIndex],
-              content: streamedText,
-            };
-          }
-          return nextMessages;
+          return prev.map((message) =>
+            message.id === assistantId
+              ? { ...message, content: streamedText }
+              : message,
+          );
         });
       },
       onError: (err) => {
@@ -239,6 +246,21 @@ const AIStudio = () => {
     });
 
     streamControllerRef.current = controller;
+  };
+
+  const applyResponseToContent = () => {
+    if (!latestResponse) return;
+    setDraftContent((current) => {
+      if (selectedText && current.includes(selectedText)) {
+        return current.replace(selectedText, latestResponse);
+      }
+      return current ? `${current}\n\n${latestResponse}` : latestResponse;
+    });
+    setSelectedText("");
+  };
+
+  const startPostDraft = () => {
+    navigate("/add-post", { state: { title, content: draftContent } });
   };
 
   return (
@@ -255,33 +277,18 @@ const AIStudio = () => {
                   Welcome back, <span className="font-bold">{userName}</span>
                 </div>
 
-                <p className="mt-5 text-sm font-semibold text-pink-600"></p>
-
                 <h1 className="mt-3 text-4xl font-black tracking-tight text-slate-900 sm:text-5xl">
                   Scriptora AI Workspace
                 </h1>
 
                 <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-600">
-                  Write smarter with AI. Generate articles, improve grammar,
-                  optimize SEO, create summaries, translate content, and publish
-                  high-quality blogs—all from one intelligent workspace.
+                  Use Gemini to improve your current draft, then edit the result
+                  and continue writing in the blog editor.
                 </p>
-
-                {/* AI Status */}
-
-                <div className="mt-8 flex flex-wrap gap-3">
-                  <div className="rounded-full bg-emerald-100 px-4 py-2 text-sm font-medium text-emerald-700">
-                    GPT-5 Connected
-                  </div>
-
-                  <div className="rounded-full bg-blue-100 px-4 py-2 text-sm font-medium text-blue-700">
-                    AI Ready
-                  </div>
-
-                  <div className="rounded-full bg-purple-100 px-4 py-2 text-sm font-medium text-purple-700">
-                    Smart SEO
-                  </div>
-                </div>
+                <p className="mt-5 text-sm text-slate-500">
+                  AI requests are sent through the backend. Missing Gemini
+                  configuration and provider errors are shown in the chat.
+                </p>
               </div>
 
               {/* Right Card */}
@@ -289,14 +296,8 @@ const AIStudio = () => {
               <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 shadow-xl">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-slate-500">
-                      AI Health Score
-                    </p>
-
-                    <h2 className="mt-1 text-4xl font-black text-slate-900">
-                      {seoScore}
-                      <span className="text-lg text-slate-400">/100</span>
-                    </h2>
+                    <p className="text-sm font-medium text-slate-500">Draft word count</p>
+                    <h2 className="mt-1 text-4xl font-black text-slate-900">{wordCount}</h2>
                   </div>
 
                   <div className="rounded-2xl bg-purple-100 p-3">
@@ -304,65 +305,18 @@ const AIStudio = () => {
                   </div>
                 </div>
 
-                {/* Checklist */}
-
-                <div className="mt-6 space-y-3">
-                  <div className="flex items-center gap-2 text-sm text-green-600">
-                    <CheckCircle2 size={18} />
-                    SEO Title Optimized
-                  </div>
-
-                  <div className="flex items-center gap-2 text-sm text-green-600">
-                    <CheckCircle2 size={18} />
-                    Meta Description Added
-                  </div>
-
-                  <div className="flex items-center gap-2 text-sm text-green-600">
-                    <CheckCircle2 size={18} />
-                    Heading Structure Good
-                  </div>
-
-                  {seoIssues.map((issue) => (
-                    <div
-                      key={issue}
-                      className="flex items-center gap-2 text-sm text-orange-500"
-                    >
-                      <AlertTriangle size={18} />
-                      {issue}
-                    </div>
-                  ))}
-                </div>
-
-                {/* Progress */}
-
-                <div className="mt-6">
-                  <div className="mb-2 flex justify-between text-xs text-slate-500">
-                    <span>Publishing Readiness</span>
-                    <span>{seoScore}%</span>
-                  </div>
-
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-200">
-                    <div
-                      className="h-full rounded-full bg-linear-to-r from-pink-500 via-purple-500 to-indigo-500"
-                      style={{ width: `${seoScore}%` }}
-                    />
-                  </div>
+                <div className="mt-6 space-y-3 text-sm text-slate-600">
+                  <p>Estimated reading time: {wordCount ? `${readingMinutes} min` : "—"}</p>
+                  <p>Title length: {title.length} characters</p>
+                  <p>Selected text: {selectedText.length} characters</p>
                 </div>
               </div>
             </div>
             <div className="mt-8 overflow-hidden rounded-4xl border border-slate-200 bg-slate-50 px-4 py-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-2 text-sm text-slate-600">
-                  <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
-                    ★★★★☆
-                  </span>
-                  <span>Reading Level • {readability.level}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
-                  <span>Passive voice {readability.passive}</span>
-                  <span>Paragraph length {readability.paragraph}</span>
-                  <span>Complex words {readability.complex}</span>
-                </div>
+                <p className="text-sm text-slate-600">
+                  {wordCount} words · {wordCount ? `${readingMinutes} min estimated reading time` : "Add text to see reading time"}
+                </p>
               </div>
             </div>
           </div>
@@ -378,6 +332,7 @@ const AIStudio = () => {
                 </h2>
               </div>
               <button
+                type="button"
                 className="rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-700"
                 onClick={() => setSidebarOpen(!sidebarOpen)}
               >
@@ -389,7 +344,7 @@ const AIStudio = () => {
                 <button
                   key={item}
                   type="button"
-                  onClick={() => handleAsk(item)}
+                  onClick={() => handleAsk(toolPrompt(item), item)}
                   className="rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:border-pink-300 hover:bg-white"
                 >
                   {item}
@@ -400,13 +355,13 @@ const AIStudio = () => {
               <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-500">Live chat</span>
                 <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                  {isLoading ? "Thinking..." : "Online"}
+                  {isLoading ? "Generating..." : "Gemini chat"}
                 </span>
               </div>
               <div className="mt-3 flex h-72 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
                 {messages.map((message, index) => (
                   <div
-                    key={`${message.role}-${index}`}
+                    key={message.id || `${message.role}-${index}`}
                     className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
                   >
                     <div
@@ -476,7 +431,40 @@ const AIStudio = () => {
                   </h2>
                 </div>
                 <div className="rounded-3xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
-                  Live suggestions while typing
+                  Editable working draft
+                </div>
+              </div>
+              <div className="mt-8 space-y-4">
+                <label className="block text-sm font-semibold text-slate-700">
+                  Blog title
+                  <input
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    maxLength={160}
+                    placeholder="Add a title to give Gemini context"
+                    className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-pink-300"
+                  />
+                </label>
+                <label className="block text-sm font-semibold text-slate-700">
+                  Blog content
+                  <textarea
+                    value={draftContent}
+                    onChange={(event) => setDraftContent(event.target.value)}
+                    onSelect={(event) => {
+                      const { selectionStart, selectionEnd, value } = event.currentTarget;
+                      setSelectedText(value.slice(selectionStart, selectionEnd));
+                    }}
+                    rows={12}
+                    maxLength={12000}
+                    placeholder="Write or paste your draft here. Select text to target an AI rewrite."
+                    className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-pink-300"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
+                  <span>{wordCount} words · {selectedText ? "Selected text will be sent as context" : "No text selected"}</span>
+                  <Button type="button" onClick={startPostDraft}>
+                    Continue in editor
+                  </Button>
                 </div>
               </div>
               <div className="mt-8 rounded-4xl border border-slate-200 bg-slate-50 p-6 text-sm leading-7 text-slate-700">
@@ -491,8 +479,8 @@ const AIStudio = () => {
                   Latest response
                 </p>
                 <div className="mt-3 rounded-3xl border border-slate-200 bg-white p-4 text-slate-700 shadow-sm min-h-30">
-                  {messages[messages.length - 1]?.content ? (
-                    <p>{messages[messages.length - 1].content}</p>
+                  {latestResponse ? (
+                    <p className="whitespace-pre-wrap">{latestResponse}</p>
                   ) : (
                     <p className="text-slate-400">
                       AI response will appear here once you ask a question.
@@ -502,13 +490,19 @@ const AIStudio = () => {
                 <div className="mt-4 flex flex-wrap gap-3">
                   <button
                     type="button"
-                    onClick={() =>
-                      handleAsk(inputValue || "Improve this paragraph")
-                    }
-                    disabled={isLoading}
+                    onClick={applyResponseToContent}
+                    disabled={isLoading || !latestResponse}
                     className="rounded-2xl bg-linear-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
                   >
-                    {isLoading ? "Working..." : "Ask again"}
+                    Replace selection / append
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTitle(latestResponse.split("\n").map((line) => line.replace(/^\s*(?:[-*]|\d+[.)])\s*/, "").trim()).find(Boolean)?.slice(0, 160) || "")}
+                    disabled={isLoading || !latestResponse}
+                    className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50"
+                  >
+                    Use as title
                   </button>
                   <button
                     type="button"
@@ -516,9 +510,10 @@ const AIStudio = () => {
                       setInputValue("");
                       setMessages([
                         {
+                          id: "welcome",
                           role: "assistant",
                           content:
-                            "Hi! I can help you rewrite, summarize, brainstorm, and polish your writing in real time. Ask me anything.",
+                            "I can help with your current title and draft. Add content to the editor or ask for a new idea.",
                         },
                       ]);
                       setChatError("");
@@ -541,7 +536,12 @@ const AIStudio = () => {
                     One-click tools
                   </h2>
                 </div>
-                <Button className="rounded-full px-6 py-3">
+                <Button
+                  type="button"
+                  className="rounded-full px-6 py-3"
+                  disabled={isLoading}
+                  onClick={() => handleAsk(toolPrompt(activeTool), activeTool)}
+                >
                   Start with AI
                 </Button>
               </div>
@@ -550,7 +550,7 @@ const AIStudio = () => {
                   <button
                     key={tool.title}
                     type="button"
-                    onClick={() => setActiveTool(tool.title)}
+                    onClick={() => handleAsk(toolPrompt(tool.title), tool.title)}
                     className="group rounded-[28px] border border-slate-200 bg-slate-50 p-6 text-left transition hover:-translate-y-1 hover:border-pink-200 hover:bg-white/95"
                   >
                     <div className="flex items-center justify-between gap-3">
@@ -577,7 +577,7 @@ const AIStudio = () => {
                   Action preview
                 </p>
                 <p className="mt-3 text-sm leading-7 text-slate-600">
-                  {`Current action: ${activeTool}. Click any tool to see a preview of how it helps your draft.`}
+                  {`Current action: ${activeTool}. Your title, draft, and selected text are sent as context.`}
                 </p>
               </div>
             </div>
@@ -609,6 +609,7 @@ const AIStudio = () => {
                   <button
                     key={action}
                     type="button"
+                    onClick={() => handleAsk(toolPrompt(action), action)}
                     className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm font-semibold text-slate-800 transition hover:border-pink-200 hover:bg-white"
                   >
                     {action}
@@ -618,57 +619,26 @@ const AIStudio = () => {
               <div className="mt-6 rounded-[28px] bg-slate-50 p-4 text-sm text-slate-600">
                 <div className="flex items-center justify-between text-slate-700">
                   <span>AI Chat</span>
-                  <span className="text-emerald-600">Online</span>
+                  <span className="text-slate-500">{isLoading ? "Generating..." : "Ready"}</span>
                 </div>
                 <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-3">
                   <p className="text-sm text-slate-700">
-                    Ask AI: Improve this paragraph or generate a better title.
+                    Add title or draft text above to give each request context.
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="rounded-[40px] border border-pink-100 bg-linear-to-br from-[#FCE7F7] via-white to-[#F9F0FF] p-6 shadow-2xl">
-              <p className="text-sm uppercase tracking-[0.24em] text-pink-500 font-semibold">
-                AI Timeline
-              </p>
-              <ul className="mt-4 space-y-3 text-sm text-slate-600">
-                {history.map((item) => (
-                  <li
-                    key={item.time}
-                    className="flex items-center justify-between rounded-3xl bg-white p-4 shadow-sm"
-                  >
-                    <span>{item.action}</span>
-                    <span className="text-slate-500">{item.time}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
             <div className="rounded-[40px] border border-pink-100 bg-white/95 p-6 shadow-2xl">
               <p className="text-sm uppercase tracking-[0.24em] text-pink-500 font-semibold">
-                Research
+                Working draft
               </p>
-              <div className="mt-4 rounded-3xl border border-slate-200 bg-slate-50 p-4">
-                <input
-                  type="text"
-                  placeholder="Paste URL to summarize"
-                  className="w-full border-none bg-transparent text-sm text-slate-900 outline-none"
-                />
-              </div>
-              <div className="mt-4 grid gap-3">
-                {["Summarize", "Key points", "References", "Citations"].map(
-                  (item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:border-pink-200 hover:bg-white"
-                    >
-                      {item}
-                    </button>
-                  ),
-                )}
-              </div>
+              <p className="mt-3 text-sm text-slate-600">
+                {title || "Untitled"} · {wordCount} words
+              </p>
+              <Button type="button" className="mt-5 w-full" onClick={startPostDraft}>
+                Continue in editor
+              </Button>
             </div>
           </aside>
         </div>

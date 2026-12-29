@@ -183,10 +183,15 @@ export async function chat(req, res) {
   });
   const shouldStream = req.query.stream === "true";
   const controller = new AbortController();
+  let clientDisconnected = false;
+  const timeout = setTimeout(() => controller.abort(), 60_000);
 
   if (shouldStream) {
     res.on("close", () => {
-      if (!res.writableEnded) controller.abort();
+      if (!res.writableEnded) {
+        clientDisconnected = true;
+        controller.abort();
+      }
     });
   }
 
@@ -212,7 +217,11 @@ export async function chat(req, res) {
       res.end();
     }
   } catch (error) {
-    if (error.name === "AbortError" || res.destroyed) return;
+    if (clientDisconnected || res.destroyed) return;
+    if (error.name === "AbortError") {
+      error.message = "Gemini request timed out. Please try again.";
+      error.status = 504;
+    }
 
     console.error("AI chat error:", error);
     if (res.headersSent) {
@@ -223,5 +232,7 @@ export async function chat(req, res) {
     return res.status(error.status || 502).json({
       error: error.message || "AI request failed. Please try again.",
     });
+  } finally {
+    clearTimeout(timeout);
   }
 }

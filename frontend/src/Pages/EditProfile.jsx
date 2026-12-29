@@ -1,20 +1,41 @@
-import { useState } from "react";
-import { useSelector } from "react-redux";
+import { useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import { Button, Container } from "../Components";
 import appwriteService from "../services/api";
 import { Image } from "lucide-react";
+import { login } from "../Store/authSlice";
 
 function EditProfile() {
   const userData = useSelector((state) => state.auth.userData);
+  const dispatch = useDispatch();
 
   const [name, setName] = useState(userData?.name || "");
   const [avatar, setAvatar] = useState(null);
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
 
   const handleAvatarChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    setError("");
+    setMessage("");
+    if (
+      !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type) ||
+      file.size > 5 * 1024 * 1024
+    ) {
+      setAvatar(null);
+      setPreview(null);
+      setError("Choose a JPEG, PNG, WebP, or GIF image up to 5 MB.");
+      e.currentTarget.value = "";
+      return;
+    }
 
     setAvatar(file);
     setPreview(URL.createObjectURL(file));
@@ -22,26 +43,34 @@ function EditProfile() {
 
   const handleSave = async () => {
     if (!userData) return;
+    const trimmedName = name.trim();
+    if (!trimmedName || trimmedName.length > 80) {
+      setError("Name must be between 1 and 80 characters.");
+      return;
+    }
 
+    setMessage("");
+    setError("");
     try {
       setLoading(true);
 
-      // Update name only if changed
-      if (name !== userData.name) {
-        await appwriteService.updateUserName(userData.$id, name);
+      if (trimmedName !== userData.name) {
+        const result = await appwriteService.updateUserName(userData.$id, trimmedName);
+        dispatch(login(result.user));
       }
 
-      // Update avatar only if new file selected
       if (avatar) {
         const uploaded = await appwriteService.uploadAvatar(avatar);
-        await appwriteService.updateUserAvatar(userData.$id, uploaded.$id);
+        const result = await appwriteService.updateUserAvatar(userData.$id, uploaded.$id);
+        dispatch(login(result.user));
+        setAvatar(null);
+        setPreview(null);
       }
 
-      // Better UX: no reload
-      alert("Profile updated successfully...");
-    } catch (err) {
-      console.log(err);
-      alert("Something went wrong!");
+      setName(trimmedName);
+      setMessage("Profile updated successfully.");
+    } catch (saveError) {
+      setError(saveError.message || "Profile changes could not be saved.");
     } finally {
       setLoading(false);
     }
@@ -50,7 +79,7 @@ function EditProfile() {
   const avatarSrc = preview
     ? preview
     : userData?.avatar
-    ? appwriteService.getAvatarPreview(userData.avatar).toString()
+    ? appwriteService.getAvatarPreview(userData.avatar)
     : null;
 
   return (
@@ -95,7 +124,7 @@ function EditProfile() {
                 <Image size={16} />
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
                   className="hidden"
                   onChange={handleAvatarChange}
                 />
@@ -115,6 +144,7 @@ function EditProfile() {
               <label className="text-sm text-gray-600">Name</label>
               <input
                 value={name}
+                maxLength={80}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full mt-1 px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-400"
                 placeholder="Enter your name"
@@ -132,6 +162,9 @@ function EditProfile() {
             </div>
 
           </div>
+
+          {error && <p className="mt-4 text-sm text-red-600" role="alert">{error}</p>}
+          {message && <p className="mt-4 text-sm text-green-700" role="status">{message}</p>}
 
           {/* SAVE BUTTON */}
           <Button

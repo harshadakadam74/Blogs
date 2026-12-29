@@ -1,8 +1,8 @@
 import { createSlice } from "@reduxjs/toolkit";
 
 const initialState = {
-    post: [],
-    userPost: null
+    posts: [],
+    loading: false,
 }
 
 const postSlice = createSlice({

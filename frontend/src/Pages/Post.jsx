@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import appwriteService from "../services/api";
 import { Container } from "../Components";
 import parse from "html-react-parser";
+import DOMPurify from "dompurify";
 import { useSelector } from "react-redux";
 import { Button } from "../Components/index";
 import {
@@ -15,19 +16,22 @@ import {
   MessageCircle,
   MessageSquare,
   Share2,
-  Users,
 } from "lucide-react";
 
 const Post = () => {
-  const [post, setPost] = useState(null);
+  const [postState, setPostState] = useState({
+    slug: null,
+    post: null,
+    loading: true,
+    error: "",
+  });
   const [likes, setLikes] = useState(0);
   const [liked, setLiked] = useState(false);
+  const [likeDoc, setLikeDoc] = useState(null);
   const [comment, setComment] = useState("");
   const [comments, setComments] = useState([]);
   const [bookmarked, setBookmarked] = useState(false);
   const [bookmarkDoc, setBookmarkDoc] = useState(null);
-  const [followers, setFollowers] = useState(0);
-  const [following] = useState(0);
   const [isFollowing, setIsFollowing] = useState(false);
   const [followDoc, setFollowDoc] = useState(null);
   const [relatedPosts, setRelatedPosts] = useState([]);
@@ -35,17 +39,20 @@ const Post = () => {
   const [progress, setProgress] = useState(0);
   const [toc, setToc] = useState([]);
   const [copied, setCopied] = useState(false);
+  const [actionError, setActionError] = useState("");
   const contentRef = useRef(null);
 
   const { slug } = useParams();
   const navigate = useNavigate();
   const userData = useSelector((state) => state.auth.userData);
+  const post = postState.slug === slug ? postState.post : null;
+  const loading = postState.slug !== slug || postState.loading;
+  const loadError = postState.slug === slug ? postState.error : "";
 
   const pageUrl = typeof window !== "undefined" ? window.location.href : "";
 
   const excerpt = (text) => {
-    if (!text)
-      return "Explore this story with helpful insights, clean prose, and beautiful visuals.";
+    if (!text) return "";
     const plain = text
       .replace(/<[^>]+>/g, "")
       .replace(/\s+/g, " ")
@@ -64,19 +71,27 @@ const Post = () => {
   };
 
   useEffect(() => {
-    if (!slug) {
-      navigate("/");
-      return;
-    }
+    if (!slug) return undefined;
 
-    appwriteService.getPost(slug).then((response) => {
-      if (response) {
-        setPost(response);
-      } else {
-        navigate("/");
-      }
-    });
-  }, [slug, navigate]);
+    let active = true;
+    appwriteService.getPost(slug)
+      .then((response) => {
+        if (active) setPostState({ slug, post: response, loading: false, error: "" });
+      })
+      .catch((error) => {
+        if (active) {
+          setPostState({
+            slug,
+            post: null,
+            loading: false,
+            error: error.message || "Story could not be loaded.",
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug]);
 
   useEffect(() => {
     if (!post) return;
@@ -85,51 +100,59 @@ const Post = () => {
 
     let isMounted = true;
 
-    const fetchLikes = async () => {
-      const likesData = await appwriteService.getPostLikes(post.$id);
-      if (!isMounted) return;
-      setLikes(likesData?.documents?.length ?? 0);
-
-      if (userData) {
-        const userLike = await appwriteService.getUserLike(
-          post.$id,
-          userData.$id,
-        );
+    const fetchEngagement = async () => {
+      try {
+        const engagement = await appwriteService.getPostEngagement(post.$id);
         if (!isMounted) return;
-        setLiked(userLike?.documents?.length > 0);
-      } else {
-        setLiked(false);
+        setLikes(engagement.total);
+        setLiked(engagement.liked);
+        setLikeDoc(engagement.likeId);
+      } catch (error) {
+        if (isMounted) setActionError(error.message || "Likes could not be loaded.");
       }
     };
 
     const fetchComments = async () => {
-      const commentData = await appwriteService.getComments(post.$id);
-      if (!isMounted) return;
-      setComments(commentData?.documents ?? []);
+      try {
+        const commentData = await appwriteService.getComments(post.$id);
+        if (isMounted) setComments(commentData?.documents ?? []);
+      } catch (error) {
+        if (isMounted) setActionError(error.message || "Comments could not be loaded.");
+      }
     };
 
-    const fetchRelatedPosts = async () => {
-      const postsData = await appwriteService.getPosts();
-      if (!isMounted || !postsData?.documents) return;
-      const related = postsData.documents
-        .filter(
-          (item) => item.$id !== post.$id && item.category === post.category,
-        )
-        .slice(0, 3);
-      setRelatedPosts(related);
+    const fetchAuthorAndRelatedPosts = async () => {
+      try {
+        const postsData = await appwriteService.getPosts();
+        if (!isMounted || !postsData?.documents) return;
+        const authorPosts = postsData.documents.filter((item) => item.userId === post.userId);
+        setAuthorPostCount(authorPosts.length);
+        setRelatedPosts(
+          postsData.documents
+            .filter((item) => item.$id !== post.$id && item.category === post.category)
+            .slice(0, 3),
+        );
+      } catch (error) {
+        if (isMounted) setActionError(error.message || "Related stories could not be loaded.");
+      }
     };
 
-    const fetchAuthorPostCount = async () => {
-      if (!post.userId) return;
-      const postsByAuthor = await appwriteService.getPostsByUser(post.userId);
-      if (!isMounted) return;
-      setAuthorPostCount(postsByAuthor?.documents?.length ?? 0);
+    const checkFollow = async () => {
+      if (!userData || userData.$id === post.userId) return;
+      try {
+        const result = await appwriteService.getUserFollow(userData.$id, post.userId);
+        if (!isMounted) return;
+        setIsFollowing(Boolean(result.documents?.length));
+        setFollowDoc(result.documents?.[0]?.$id || null);
+      } catch (error) {
+        if (isMounted) setActionError(error.message || "Follow status could not be loaded.");
+      }
     };
 
-    fetchLikes();
+    fetchEngagement();
     fetchComments();
-    fetchRelatedPosts();
-    fetchAuthorPostCount();
+    fetchAuthorAndRelatedPosts();
+    checkFollow();
 
     return () => {
       isMounted = false;
@@ -200,7 +223,7 @@ const Post = () => {
           setBookmarkDoc(null);
         }
       } catch (error) {
-        console.log(error);
+        if (isMounted) setActionError(error.message || "Bookmark status could not be loaded.");
       }
     };
 
@@ -212,70 +235,80 @@ const Post = () => {
   }, [post, userData]);
 
   const handleLike = async () => {
-    if (!userData) return;
-    if (!liked) {
-      await appwriteService.addLike(post.$id, userData.$id);
-      setLiked(true);
-      setLikes((prev) => prev + 1);
-    } else {
-      const userLike = await appwriteService.getUserLike(
-        post.$id,
-        userData.$id,
-      );
-      if (userLike.documents?.length > 0) {
-        await appwriteService.removeLike(userLike.documents[0].$id);
+    if (!userData) {
+      navigate("/login");
+      return;
+    }
+    setActionError("");
+    try {
+      if (liked && likeDoc) {
+        await appwriteService.removeLike(likeDoc);
+      } else if (!liked) {
+        await appwriteService.addLike(post.$id);
       }
-      setLiked(false);
-      setLikes((prev) => Math.max(prev - 1, 0));
+      const engagement = await appwriteService.getPostEngagement(post.$id);
+      setLikes(engagement.total);
+      setLiked(engagement.liked);
+      setLikeDoc(engagement.likeId);
+    } catch (error) {
+      setActionError(error.message || "The like could not be updated.");
     }
   };
 
   const handleBookmark = async () => {
-    if (!userData) return;
-    if (bookmarked) {
-      await appwriteService.removeBookmark(bookmarkDoc);
-      setBookmarked(false);
-      setBookmarkDoc(null);
-    } else {
-      const bookmark = await appwriteService.addBookmark(
-        post.$id,
-        userData.$id,
-      );
-      setBookmarked(true);
-      setBookmarkDoc(bookmark.$id);
+    if (!userData) {
+      navigate("/login");
+      return;
+    }
+    setActionError("");
+    try {
+      if (bookmarked) {
+        await appwriteService.removeBookmark(bookmarkDoc);
+        setBookmarked(false);
+        setBookmarkDoc(null);
+      } else {
+        const bookmark = await appwriteService.addBookmark(post.$id);
+        setBookmarked(true);
+        setBookmarkDoc(bookmark.$id);
+      }
+    } catch (error) {
+      setActionError(error.message || "The bookmark could not be updated.");
     }
   };
 
   const handleFollow = async () => {
-    if (!userData || !post) return;
-    if (isFollowing) {
-      if (followDoc) {
+    if (!userData || !post) {
+      navigate("/login");
+      return;
+    }
+    setActionError("");
+    try {
+      if (isFollowing && followDoc) {
         await appwriteService.unfollowUser(followDoc);
-      }
-      setIsFollowing(false);
-      setFollowDoc(null);
-      setFollowers((prev) => Math.max(prev - 1, 0));
-    } else {
-      const doc = await appwriteService.followUser(userData.$id, post.userId);
-      if (doc) {
+        setIsFollowing(false);
+        setFollowDoc(null);
+      } else if (!isFollowing) {
+        const doc = await appwriteService.followUser(userData.$id, post.userId);
         setFollowDoc(doc.$id);
         setIsFollowing(true);
-        setFollowers((prev) => prev + 1);
       }
+    } catch (error) {
+      setActionError(error.message || "The follow could not be updated.");
     }
   };
 
   const handleComment = async () => {
     if (!comment.trim() || !userData) return;
-    const newComment = await appwriteService.addComment({
-      postId: post.$id,
-      userId: userData.$id,
-      authorName: userData.name,
-      comment,
-    });
-    if (newComment) {
+    setActionError("");
+    try {
+      const newComment = await appwriteService.addComment({
+        postId: post.$id,
+        comment,
+      });
       setComments((prev) => [...prev, newComment]);
       setComment("");
+    } catch (error) {
+      setActionError(error.message || "Your comment could not be posted.");
     }
   };
 
@@ -285,7 +318,7 @@ const Post = () => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
     } catch (error) {
-      console.log(error);
+      setActionError(error.message || "The story link could not be copied.");
     }
   };
 
@@ -304,7 +337,7 @@ const Post = () => {
         <div className="absolute -top-32 -left-24 w-80 h-80 rounded-full bg-pink-300/30 blur-3xl"></div>
         <div className="absolute bottom-0 -right-20 w-96 h-96 rounded-full bg-orange-300/20 blur-3xl"></div>
         <div className="relative bg-white/80 backdrop-blur-xl border border-white/50 shadow-2xl rounded-[32px] px-10 py-12 text-center">
-          <div className="w-16 h-16 rounded-full border-[5px] border-transparent border-t-[#F58529] border-r-[#DD2A7B] border-b-[#8134AF] animate-spin mx-auto"></div>
+          <div className={`mx-auto h-16 w-16 rounded-full border-[5px] border-transparent border-t-[#F58529] border-r-[#DD2A7B] border-b-[#8134AF] ${loading ? "animate-spin" : ""}`}></div>
           <div className="mt-6">
             <img
               src="/logo.png"
@@ -313,10 +346,14 @@ const Post = () => {
             />
           </div>
           <h2 className="mt-6 text-2xl font-black bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] bg-clip-text text-transparent">
-            Loading Story...
+            {loadError || "Loading Story..."}
           </h2>
-          <p className="mt-3 text-gray-500">
-            Preparing your article for reading.
+          <p className="mt-3 text-gray-500" role={loadError ? "alert" : "status"}>
+            {loadError ? (
+              <Link to="/all-posts" className="text-pink-700 underline">Back to stories</Link>
+            ) : (
+              "Preparing your article for reading."
+            )}
           </p>
           <div className="flex justify-center gap-2 mt-6">
             <span className="w-3 h-3 rounded-full bg-pink-500 animate-bounce"></span>
@@ -355,9 +392,11 @@ const Post = () => {
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-slate-900">
                 {post.title}
               </h1>
-              <p className="max-w-3xl text-lg leading-8 text-slate-600">
-                {excerpt(post.content)}
-              </p>
+              {excerpt(post.content) && (
+                <p className="max-w-3xl text-lg leading-8 text-slate-600">
+                  {excerpt(post.content)}
+                </p>
+              )}
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-4">
                   <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] text-white text-xl font-bold shadow-lg">
@@ -383,12 +422,6 @@ const Post = () => {
                   <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm">
                     <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />{" "}
                     {calculateReadingTime(post.content)}
-                  </span>
-                  <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm">
-                    <Users className="h-4 w-4 text-slate-500" />{" "}
-                    {post.views
-                      ? `${post.views.toLocaleString()} views`
-                      : "2.3K views"}
                   </span>
                 </div>
               </div>
@@ -420,6 +453,11 @@ const Post = () => {
               </div>
             </div>
           </section>
+          {actionError && (
+            <p className="mb-6 rounded-xl bg-red-50 p-4 text-sm text-red-700" role="alert">
+              {actionError}
+            </p>
+          )}
          <section className="mb-10 overflow-hidden rounded-[36px] shadow-2xl bg-black">
   <img
     src={
@@ -478,7 +516,7 @@ const Post = () => {
                   ref={contentRef}
                   className="prose prose-lg prose-slate max-w-none mt-10"
                 >
-                  {parse(post.content)}
+                  {parse(DOMPurify.sanitize(post.content))}
                 </div>
               </div>
               <section className="grid gap-6 lg:grid-cols-2">
@@ -489,29 +527,17 @@ const Post = () => {
                         Author
                       </p>
                       <h3 className="mt-3 text-2xl font-black text-slate-900">
-                        {post.authorName || "Scriptora Kadam"}
+                        {post.authorName || "Author"}
                       </h3>
                     </div>
                     <div className="w-16 h-16 rounded-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] flex items-center justify-center text-white text-xl font-bold shadow-lg">
                       {(post.authorName || "S").charAt(0).toUpperCase()}
                     </div>
                   </div>
-                  <p className="mt-5 text-slate-600 leading-7">
-                    A passionate frontend writer who loves sharing clear,
-                    actionable tutorials and product design stories.
-                  </p>
                   <div className="mt-6 grid gap-3 text-sm text-slate-700">
                     <div className="flex items-center justify-between rounded-3xl bg-slate-50 px-4 py-4">
                       <span>Posts</span>
                       <strong>{authorPostCount}</strong>
-                    </div>
-                    <div className="flex items-center justify-between rounded-3xl bg-slate-50 px-4 py-4">
-                      <span>Followers</span>
-                      <strong>{followers}</strong>
-                    </div>
-                    <div className="flex items-center justify-between rounded-3xl bg-slate-50 px-4 py-4">
-                      <span>Following</span>
-                      <strong>{following}</strong>
                     </div>
                   </div>
                   {userData && post.userId !== userData.$id && (
@@ -630,9 +656,6 @@ const Post = () => {
                                   ).toLocaleDateString()}
                                 </p>
                               </div>
-                              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">
-                                Reply
-                              </span>
                             </div>
                             <p className="mt-4 text-slate-700 leading-7">
                               {item.comment}
@@ -760,10 +783,6 @@ const Post = () => {
                     <div className="rounded-3xl bg-slate-50 px-4 py-4 text-sm text-slate-700">
                       <span className="font-semibold">Bookmark:</span>{" "}
                       {bookmarked ? "Saved" : "Tap to save"}
-                    </div>
-                    <div className="rounded-3xl bg-slate-50 px-4 py-4 text-sm text-slate-700">
-                      <span className="font-semibold">Live views:</span>{" "}
-                      {post.views ? post.views.toLocaleString() : "2.3K"}
                     </div>
                   </div>
                 </div>

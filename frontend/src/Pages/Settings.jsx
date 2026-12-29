@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, Link } from "react-router-dom";
 import appwriteService from "../services/api";
 import authService from "../services/auth";
@@ -14,12 +14,17 @@ import {
 } from "lucide-react";
 
 import { LogoutBtn } from "../Components";
+import { login, logout } from "../Store/authSlice";
 
 function Settings() {
   const userData = useSelector((state) => state.auth.userData);
+  const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const [profileName, setProfileName] = useState("");
+  const [profileName, setProfileName] = useState(userData?.name || "");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMessage, setProfileMessage] = useState("");
+  const [actionError, setActionError] = useState("");
 
   const [totalPosts, setTotalPosts] = useState(0);
   const [likedPosts, setLikedPosts] = useState(0);
@@ -57,17 +62,38 @@ function Settings() {
   }, [userData]);
 
 
-  const handleSaveProfile = () => {
-    window.alert("Profile settings saved.");
+  const handleSaveProfile = async () => {
+    const name = profileName.trim();
+    if (!name || name.length > 80) {
+      setProfileMessage("");
+      setActionError("Name must be between 1 and 80 characters.");
+      return;
+    }
+
+    setSavingProfile(true);
+    setProfileMessage("");
+    setActionError("");
+    try {
+      const response = await appwriteService.updateUserName(userData.$id, name);
+      dispatch(login(response.user));
+      setProfileName(response.user.name);
+      setProfileMessage("Profile name updated.");
+    } catch (error) {
+      setActionError(error.message || "Profile settings could not be saved.");
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const handleLogout = async () => {
-    await authService.logout();
-    navigate("/login");
-  };
-
-  const handleDeleteAccount = () => {
-    window.alert("Delete account feature is not configured yet.");
+    setActionError("");
+    try {
+      await authService.logout();
+      dispatch(logout());
+      navigate("/login", { replace: true });
+    } catch (error) {
+      setActionError(error.message || "You could not be signed out. Please try again.");
+    }
   };
 
   return (
@@ -233,7 +259,7 @@ function Settings() {
 
                   <input
                     type="text"
-                    value={profileName || userData?.name || ""}
+                    value={profileName}
                     onChange={(e) => setProfileName(e.target.value)}
                     placeholder="Enter your full name"
                     className="
@@ -277,6 +303,7 @@ function Settings() {
               <div className="flex justify-end">
                 <button
                   onClick={handleSaveProfile}
+                  disabled={savingProfile}
                   className="
        w-full
         px-5 py-3
@@ -289,9 +316,11 @@ function Settings() {
         mt-3
       "
                 >
-                  Save Changes
+                  {savingProfile ? "Saving..." : "Save Changes"}
                 </button>
               </div>
+              {actionError && <p className="mt-3 text-sm text-red-600" role="alert">{actionError}</p>}
+              {profileMessage && <p className="mt-3 text-sm text-green-700" role="status">{profileMessage}</p>}
             </div>
 
             <div
@@ -352,30 +381,8 @@ function Settings() {
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <LogoutBtn />
-
-                <button
-                  onClick={handleDeleteAccount}
-                  className="
-
-        px-4 py-4
-
-        text-sm font-medium
-
-        text-red-600
-
-        border border-red-200
-
-        rounded-2xl
-
-        hover:bg-red-50
-
-        transition
-
-      "
-                >
-                  Delete Account
-                </button>
               </div>
+              {actionError && <p className="mt-3 text-sm text-red-600" role="alert">{actionError}</p>}
             </div>
           </div>
         </div>

@@ -17,22 +17,30 @@ const Home = () => {
   const [posts, setPosts] = useState([]);
   const [featuredPosts, setFeaturedPosts] = useState([]);
   const [activeStory, setActiveStory] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
-    appwriteService.getPosts().then((posts) => {
-      if (posts) {
-        setPosts(posts.documents);
-      }
-    });
+    let active = true;
+    Promise.all([appwriteService.getPosts(), appwriteService.getFeaturedPosts()])
+      .then(([allPosts, featured]) => {
+        if (!active) return;
+        setPosts(allPosts?.documents ?? []);
+        setFeaturedPosts(featured?.documents ?? []);
+      })
+      .catch((error) => {
+        if (active) setLoadError(error.message || "Stories could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  useEffect(() => {
-    appwriteService.getFeaturedPosts().then((posts) => {
-      if (posts) {
-        setFeaturedPosts(posts.documents);
-      }
-    });
-  }, []);
+  const authorCount = new Set(posts.map((post) => post.userId).filter(Boolean)).size;
+  const categoryCount = new Set(posts.map((post) => post.category).filter(Boolean)).size;
 
   useEffect(() => {
     if (!scrollRef.current || featuredPosts.length === 0) return;
@@ -63,7 +71,7 @@ const Home = () => {
     return () => clearInterval(autoSlide);
   }, [featuredPosts]);
 
-  if (posts.length === 0) {
+  if (loading || loadError || posts.length === 0) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-pink-50 via-white to-purple-50 pt-24 px-4">
         <Container>
@@ -84,18 +92,18 @@ const Home = () => {
               bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF]
               bg-clip-text text-transparent"
                 >
-                  Welcome to Scriptora
+                  {loading ? "Loading Scriptora stories" : loadError ? "Stories are unavailable" : "Welcome to Scriptora"}
                 </h1>
 
-                <p className="text-gray-600 text-sm sm:text-base leading-relaxed mb-8">
-                  Login to read, create, and share amazing blog posts with the
-                  community.
+                <p className="text-gray-600 text-sm sm:text-base leading-relaxed mb-8" role={loadError ? "alert" : undefined}>
+                  {loadError || (loading
+                    ? "Finding the latest stories..."
+                    : "Stories are public. Sign in to create and share your own.")}
                 </p>
 
                 {/* Instagram-style button */}
-                <Link to={`/signup`}>
-                  <Button>Get Started</Button>
-                </Link>
+                {!loading && !loadError && <Link to="/signup"><Button>Get Started</Button></Link>}
+                {loadError && <Link to="/all-posts"><Button>Try again</Button></Link>}
               </div>
             </div>
           </div>
@@ -140,8 +148,7 @@ const Home = () => {
               </h1>
 
               <p className="mt-6 text-lg text-gray-600 max-w-xl">
-                Join thousands of creators sharing blogs, AI tutorials,
-                programming guides, experiences and educational content.
+                Discover stories, tutorials, ideas, and insights shared by Scriptora writers.
               </p>
 
               <div className="mt-10 flex flex-wrap gap-4">
@@ -186,75 +193,26 @@ const Home = () => {
 
             {/* Right */}
             <div className="relative hidden lg:flex justify-center">
-              {/* Main Card */}
-              <div
-                className="
-            w-[340px]
-            rounded-[35px]
-            bg-white
-            shadow-2xl
-            border
-            border-gray-100
-            overflow-hidden
-          "
-              >
-                <img
-                  src="https://images.openai.com/static-rsc-4/iqTOPmChKils-B126fVr4m_Q-qpUvOo3gYemvTd_hlci2WEYMWeduBX8NNlQaVhcprBN5FWYkDwraD700-UlgeCGGu6H9uVQP4eVAfNJRcB7S24HGuiL_O9xHCi84q_ISnMJwj61aq4FZOh3ZNaoo88k5t-j2j4thRUo4djWMi2JI2t1wG3S0UnQL-P2vHYQ?purpose=fullsize"
-                  alt="Blog"
-                  className="h-72 w-full aspect-[4/5] object-cover"
-                />
-
-                <div className="p-5">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] flex items-center justify-center text-white font-bold">
-                      {"Scriptora".charAt(0)}
+              {(() => {
+                const heroPost = featuredPosts[0] || posts[0];
+                return (
+                  <Link
+                    to={`/post/${heroPost.$id}`}
+                    className="w-[340px] overflow-hidden rounded-[35px] border border-gray-100 bg-white shadow-2xl"
+                  >
+                    <img
+                      src={appwriteService.getFilePreview(heroPost.featuredImage)}
+                      alt={heroPost.title}
+                      className="h-72 w-full object-cover"
+                    />
+                    <div className="p-5">
+                      <p className="text-sm text-gray-500">{heroPost.authorName || "Scriptora author"}</p>
+                      <h3 className="mt-2 line-clamp-2 text-xl font-bold">{heroPost.title}</h3>
+                      {heroPost.category && <p className="mt-2 text-sm text-pink-700">{heroPost.category}</p>}
                     </div>
-
-                    <div>
-                      <h3 className="font-bold">Scriptora</h3>
-                      <p className="text-sm text-gray-500">
-                        Inspiring developers
-                      </p>
-                    </div>
-                  </div>
-
-                  <p className="mt-4 text-gray-600">
-                    "Share your knowledge with the world."
-                  </p>
-                </div>
-              </div>
-
-              {/* Floating Cards */}
-
-              <div
-                className="
-            absolute
-            -left-8
-            top-16
-            bg-pink-100
-            rounded-2xl
-            shadow-lg
-            px-5
-            py-4
-          "
-              >
-                ❤️ 12K Likes
-              </div>
-
-              <div
-                className="
-            absolute
-            -right-0
-            bottom-12
-            bg-pink-100
-            rounded-2xl
-            shadow-lg
-            px-5
-            py-4
-          "
-              >
-                 500+ Creators
-              </div>
+                  </Link>
+                );
+              })()}
             </div>
           </div>
         </Container>
@@ -313,9 +271,9 @@ const Home = () => {
                 <Users size={26} />
               </div>
 
-              <h2 className="text-4xl font-black text-gray-900">100+</h2>
+              <h2 className="text-4xl font-black text-gray-900">{featuredPosts.length}</h2>
 
-              <p className="text-gray-500 mt-1">Active Readers</p>
+              <p className="text-gray-500 mt-1">Featured Stories</p>
             </div>
 
             {/* Writers */}
@@ -339,9 +297,9 @@ const Home = () => {
                 <PenSquare size={26} />
               </div>
 
-              <h2 className="text-4xl font-black text-gray-900">20+</h2>
+              <h2 className="text-4xl font-black text-gray-900">{authorCount}</h2>
 
-              <p className="text-gray-500 mt-1">Content Creators</p>
+              <p className="text-gray-500 mt-1">Published Authors</p>
             </div>
 
             {/* Community */}
@@ -365,9 +323,9 @@ const Home = () => {
                 <Globe size={26} />
               </div>
 
-              <h2 className="text-4xl font-black text-gray-900">24/7</h2>
+              <h2 className="text-4xl font-black text-gray-900">{categoryCount}</h2>
 
-              <p className="text-gray-500 mt-1">Global Community</p>
+              <p className="text-gray-500 mt-1">Topics</p>
             </div>
           </div>
         </Container>
@@ -525,8 +483,11 @@ const Home = () => {
                 </h3>
 
                 <p className="text-gray-500 mt-5">
-                  {featuredPosts[activeStory].excerpt ||
-                    "Discover one of the most inspiring articles from our community."}
+                  {featuredPosts[activeStory].content
+                    ?.replace(/<[^>]+>/g, " ")
+                    .replace(/\s+/g, " ")
+                    .trim()
+                    .slice(0, 180)}
                 </p>
 
                 <Link

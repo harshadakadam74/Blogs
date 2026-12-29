@@ -1,9 +1,52 @@
 import express from "express";
 import { ObjectId } from "mongodb";
+import sanitizeHtml from "sanitize-html";
 import { getDatabase, getFilesBucket } from "../db.js";
-import { requireAuth } from "../middleware/auth.js";
+import { optionalAuth, requireAuth } from "../middleware/auth.js";
 
 const router = express.Router();
+const maxTitleLength = 160;
+const maxSlugLength = 180;
+const maxContentLength = 100000;
+const maxCommentLength = 3000;
+const richTextOptions = {
+  allowedTags: [
+    ...sanitizeHtml.defaults.allowedTags,
+    "img",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "u",
+    "s",
+    "del",
+    "ins",
+    "figure",
+    "figcaption",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "th",
+    "td",
+    "pre",
+    "code",
+  ],
+  allowedAttributes: {
+    ...sanitizeHtml.defaults.allowedAttributes,
+    a: ["href", "name", "target", "rel"],
+    img: ["src", "alt", "title", "width", "height"],
+    th: ["colspan", "rowspan"],
+    td: ["colspan", "rowspan"],
+    code: ["class"],
+    pre: ["class"],
+  },
+  allowedSchemes: ["http", "https", "mailto"],
+};
+
+function cleanRichText(value) {
+  return sanitizeHtml(value, richTextOptions);
+}
 
 function documentView(document, kind = "document") {
   if (!document) return null;
@@ -90,9 +133,26 @@ router.get("/posts", async (req, res) => {
   return res.json(documentsResponse(documents, "post"));
 });
 
-router.get("/posts/:id", requireAuth, async (req, res) => {
+router.get("/posts/:id/engagement", optionalAuth, async (req, res) => {
   const post = await posts().findOne(findPostFilter(req.params.id));
-  if (!post || (post.status !== "active" && !requireOwner(req.user, post.userId))) {
+  if (!post || (post.status !== "active" && post.userId !== req.user?._id.toString())) {
+    return res.status(404).json({ error: "Story not found." });
+  }
+
+  const postId = post.slug;
+  const userId = req.user?._id.toString();
+  const [total, like] = await Promise.all([
+    getDatabase().collection("likes").countDocuments({ postId }),
+    userId
+      ? getDatabase().collection("likes").findOne({ postId, userId })
+      : null,
+  ]);
+  return res.json({ total, liked: Boolean(like), likeId: like?._id.toString() || null });
+});
+
+router.get("/posts/:id", optionalAuth, async (req, res) => {
+  const post = await posts().findOne(findPostFilter(req.params.id));
+  if (!post || (post.status !== "active" && post.userId !== req.user?._id.toString())) {
     return res.status(404).json({ error: "Story not found." });
   }
   return res.json(documentView(post, "post"));
@@ -100,26 +160,48 @@ router.get("/posts/:id", requireAuth, async (req, res) => {
 
 router.post("/posts", requireAuth, async (req, res) => {
   const { title, slug, content, featuredImage, status, category, type, featured } = req.body || {};
-  if (!String(title || "").trim() || !String(slug || "").trim() || !String(content || "").trim()) {
-    return res.status(400).json({ error: "Title, slug, and content are required." });
+  if (
+    typeof title !== "string" ||
+    !title.trim() ||
+    title.trim().length > maxTitleLength ||
+    typeof slug !== "string" ||
+    !/^[a-zA-Z0-9_-]+$/.test(slug) ||
+    slug.length > maxSlugLength ||
+    typeof content !== "string" ||
+    !content.trim() ||
+    content.length > maxContentLength
+  ) {
+    return res.status(400).json({ error: "Enter a valid title, slug, and story content." });
   }
   if (!["active", "inactive"].includes(status)) {
     return res.status(400).json({ error: "Story status must be active or inactive." });
   }
-  if (!featuredImage) {
+  if (typeof featuredImage !== "string" || !featuredImage) {
     return res.status(400).json({ error: "A featured image is required." });
+  }
+  if (
+    (category !== undefined && (typeof category !== "string" || category.length > 60)) ||
+    (type !== undefined && (typeof type !== "string" || type.length > 60)) ||
+    (featured !== undefined && typeof featured !== "boolean")
+  ) {
+    return res.status(400).json({ error: "Story metadata is invalid." });
+  }
+
+  const safeContent = cleanRichText(content);
+  if (!safeContent.trim()) {
+    return res.status(400).json({ error: "Story content must include readable text or images." });
   }
   await ensureOwnedImage(featuredImage, req.user._id.toString(), "post");
 
   const now = new Date();
   const post = {
-    title: String(title).trim(),
-    slug: String(slug).trim(),
-    content,
-    featuredImage: featuredImage || null,
+    title: title.trim(),
+    slug: slug.trim(),
+    content: safeContent,
+    featuredImage,
     status,
-    category: String(category || ""),
-    type: String(type || "Story"),
+    category: (category || "").trim(),
+    type: (type || "Story").trim(),
     userId: req.user._id.toString(),
     authorName: req.user.name,
     authorAvatar: req.user.avatar || null,
@@ -142,11 +224,38 @@ router.put("/posts/:id", requireAuth, async (req, res) => {
   const updates = Object.fromEntries(
     fields.filter((field) => req.body?.[field] !== undefined).map((field) => [field, req.body[field]]),
   );
+  if (!Object.keys(updates).length) {
+    return res.status(400).json({ error: "No story updates were provided." });
+  }
   if (updates.status !== undefined && !["active", "inactive"].includes(updates.status)) {
     return res.status(400).json({ error: "Story status must be active or inactive." });
   }
-  if (updates.title !== undefined && !String(updates.title).trim()) {
-    return res.status(400).json({ error: "Story title cannot be empty." });
+  if (updates.title !== undefined) {
+    if (typeof updates.title !== "string" || !updates.title.trim() || updates.title.trim().length > maxTitleLength) {
+      return res.status(400).json({ error: "Enter a valid story title." });
+    }
+    updates.title = updates.title.trim();
+  }
+  if (updates.content !== undefined) {
+    if (typeof updates.content !== "string" || updates.content.length > maxContentLength) {
+      return res.status(400).json({ error: "Story content is invalid or too long." });
+    }
+    updates.content = cleanRichText(updates.content);
+    if (!updates.content.trim()) {
+      return res.status(400).json({ error: "Story content must include readable text or images." });
+    }
+  }
+  if (updates.category !== undefined && (typeof updates.category !== "string" || updates.category.length > 60)) {
+    return res.status(400).json({ error: "Story category is invalid." });
+  }
+  if (updates.type !== undefined && (typeof updates.type !== "string" || updates.type.length > 60)) {
+    return res.status(400).json({ error: "Story type is invalid." });
+  }
+  if (updates.featured !== undefined && typeof updates.featured !== "boolean") {
+    return res.status(400).json({ error: "Featured must be a boolean." });
+  }
+  if (updates.featuredImage !== undefined && updates.featuredImage !== null && typeof updates.featuredImage !== "string") {
+    return res.status(400).json({ error: "Featured image is invalid." });
   }
   if (updates.featuredImage) {
     await ensureOwnedImage(updates.featuredImage, req.user._id.toString(), "post");
@@ -161,7 +270,10 @@ router.patch("/posts/:id/featured", requireAuth, async (req, res) => {
   if (!current || !requireOwner(req.user, current.userId)) {
     return res.status(404).json({ error: "Story not found." });
   }
-  const featured = Boolean(req.body?.featured);
+  if (typeof req.body?.featured !== "boolean") {
+    return res.status(400).json({ error: "Featured must be a boolean." });
+  }
+  const featured = req.body.featured;
   await posts().updateOne({ _id: current._id }, { $set: { featured, updatedAt: new Date() } });
   return res.json(documentView({ ...current, featured, updatedAt: new Date() }, "post"));
 });
@@ -186,11 +298,17 @@ router.delete("/posts/:id", requireAuth, async (req, res) => {
 router.patch("/users/me", requireAuth, async (req, res) => {
   const updates = {};
   if (req.body?.name !== undefined) {
-    const name = String(req.body.name).trim();
-    if (!name) return res.status(400).json({ error: "Name cannot be empty." });
+    if (typeof req.body.name !== "string") {
+      return res.status(400).json({ error: "Name must be between 1 and 80 characters." });
+    }
+    const name = req.body.name.trim();
+    if (!name || name.length > 80) return res.status(400).json({ error: "Name must be between 1 and 80 characters." });
     updates.name = name;
   }
   if (req.body?.avatar !== undefined) {
+    if (req.body.avatar !== null && typeof req.body.avatar !== "string") {
+      return res.status(400).json({ error: "Choose a valid uploaded avatar." });
+    }
     updates.avatar = req.body.avatar || null;
     if (updates.avatar) {
       await ensureOwnedImage(updates.avatar, req.user._id.toString(), "avatar");
@@ -244,6 +362,8 @@ router.delete("/likes/:id", requireAuth, async (req, res) => {
 
 router.get("/comments", async (req, res) => {
   const postId = String(req.query.postId || "");
+  if (!postId) return res.status(400).json({ error: "Story id is required." });
+  await ensureActivePost(postId);
   const documents = await getDatabase().collection("comments")
     .find({ postId })
     .sort({ createdAt: 1 })
@@ -252,9 +372,11 @@ router.get("/comments", async (req, res) => {
 });
 
 router.post("/comments", requireAuth, async (req, res) => {
-  const postId = String(req.body?.postId || "");
-  const comment = String(req.body?.comment || "").trim();
-  if (!postId || !comment) return res.status(400).json({ error: "Story id and comment are required." });
+  const postId = typeof req.body?.postId === "string" ? req.body.postId : "";
+  const comment = typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+  if (!postId || !comment || comment.length > maxCommentLength) {
+    return res.status(400).json({ error: "Story id and a comment under 3000 characters are required." });
+  }
   await ensureActivePost(postId);
   const document = {
     postId,
@@ -371,18 +493,28 @@ router.get("/settings/notifications", requireAuth, async (req, res) => {
 });
 
 router.patch("/settings/notifications", requireAuth, async (req, res) => {
-  const settings = {
-    userId: req.user._id.toString(),
-    emailNotifications: Boolean(req.body?.emailNotifications),
-    newFollowerAlerts: Boolean(req.body?.newFollowerAlerts),
-    updatedAt: new Date(),
+  const fields = ["emailNotifications", "newFollowerAlerts"];
+  const updates = Object.fromEntries(
+    fields.filter((field) => req.body?.[field] !== undefined).map((field) => [field, req.body[field]]),
+  );
+  if (
+    !Object.keys(updates).length ||
+    Object.values(updates).some((value) => typeof value !== "boolean")
+  ) {
+    return res.status(400).json({ error: "Provide boolean notification preferences." });
+  }
+  const defaults = {
+    createdAt: new Date(),
+    ...Object.fromEntries(fields.filter((field) => updates[field] === undefined).map((field) => [field, false])),
   };
   await getDatabase().collection("userSettings").updateOne(
-    { userId: settings.userId },
-    { $set: settings, $setOnInsert: { createdAt: new Date() } },
+    { userId: req.user._id.toString() },
+    { $set: { ...updates, updatedAt: new Date() }, $setOnInsert: defaults },
     { upsert: true },
   );
-  const saved = await getDatabase().collection("userSettings").findOne({ userId: settings.userId });
+  const saved = await getDatabase().collection("userSettings").findOne({
+    userId: req.user._id.toString(),
+  });
   return res.json(documentView(saved));
 });
 

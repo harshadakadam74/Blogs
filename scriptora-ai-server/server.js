@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -19,6 +20,7 @@ const { default: filesRouter } = await import("./routes/files.js");
 const allowedOrigin = new URL(
   process.env.FRONTEND_URL || "http://localhost:5173",
 ).origin;
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors({ origin: allowedOrigin, credentials: true }));
 app.use((req, res, next) => {
   const origin = req.headers.origin;

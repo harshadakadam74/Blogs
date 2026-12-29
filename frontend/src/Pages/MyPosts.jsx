@@ -117,14 +117,14 @@ Browse Posts
   <div className="bg-white rounded-3xl shadow border p-6">
     <p className="text-gray-500">Drafts</p>
     <h2 className="text-4xl font-black text-orange-500">
-      {posts.filter(post => post.status==="draft").length}
+      {posts.filter(post => post.status === "inactive").length}
     </h2>
   </div>
 
   <div className="bg-white rounded-3xl shadow border p-6">
     <p className="text-gray-500">Published</p>
     <h2 className="text-4xl font-black text-green-600">
-      {posts.filter(post => post.status==="active").length}
+      {posts.filter(post => post.status === "active").length}
     </h2>
   </div>
 
@@ -157,7 +157,7 @@ Total Stories
 </p>
 
 <h2 className="text-3xl font-black">
-{posts.length}
+{posts.filter(post => post.status === "active").length}
 </h2>
 
 </div>

@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 
@@ -17,11 +17,8 @@ import App from "./App";
 import Home from "./Pages/Home";
 import Login from "./Pages/Login";
 import Signup from "./Pages/Signup";
-import AddPost from "./Pages/AddPost";
 import AllPosts from "./Pages/AllPosts";
-import EditPost from "./Pages/EditPost";
 import Post from "./Pages/Post";
-import AIStudio from "./Pages/AIStudio";
 import { AuthLayout } from "./Components";
 import Profile from "./Pages/Profile";
 import MyPosts from "./Pages/MyPosts";
@@ -40,6 +37,7 @@ import ResetPassword from "./Pages/ResetPassword";
 import ChangePassword from "./Pages/ChangePassword";
 import EditProfile from "./Pages/EditProfile";
 import NotFound from "./Pages/NotFound";
+import { AddPost, AIStudio, EditPost } from "./routeComponents";
 
 const router = createBrowserRouter(
   createRoutesFromElements(
@@ -68,11 +66,7 @@ const router = createBrowserRouter(
       {/* Protected Routes */}
       <Route
         path="all-posts"
-        element={
-          <AuthLayout authentication={true}>
-            <AllPosts />
-          </AuthLayout>
-        }
+        element={<AllPosts />}
       />
 
       <Route
@@ -144,11 +138,7 @@ const router = createBrowserRouter(
 
       <Route
         path="post/:slug"
-        element={
-          <AuthLayout authentication={true}>
-            <Post />
-          </AuthLayout>
-        }
+        element={<Post />}
       />
 
       <Route
@@ -255,7 +245,9 @@ const router = createBrowserRouter(
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <Provider store={store}>
-      <RouterProvider router={router} />
+      <Suspense fallback={<div className="flex min-h-screen items-center justify-center" role="status">Loading Scriptora...</div>}>
+        <RouterProvider router={router} />
+      </Suspense>
     </Provider>
   </StrictMode>,
 );

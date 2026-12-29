@@ -3,9 +3,11 @@ import { useForm, useWatch } from "react-hook-form";
 import { Button, Input, Select, RTE } from "../index";
 import appwriteService from "../../services/api";
 import { useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 const PostForm = ({ post }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const {
     register,
     handleSubmit,
@@ -17,9 +19,9 @@ const PostForm = ({ post }) => {
     clearErrors,
   } = useForm({
     defaultValues: {
-      title: post?.title || "",
+      title: post?.title || location.state?.title || "",
       slug: post?.slug || "",
-      content: post?.content || "",
+      content: post?.content || location.state?.content || "",
       status: post?.status || "active",
       category: post?.category || "",
       type: post?.type || "Story",
@@ -29,8 +31,6 @@ const PostForm = ({ post }) => {
 
   const titleValue = useWatch({ control, name: "title" });
   const [imagePreview, setImagePreview] = useState("");
-
-  const navigate = useNavigate();
 
   const userData = useSelector((state) => state.auth.userData);
 
@@ -114,8 +114,7 @@ const PostForm = ({ post }) => {
         }
       }
     } catch (error) {
-      console.log("Post Error:", error);
-      setError("root", { message: "Something went wrong. Please try again." });
+      setError("root", { message: error.message || "Something went wrong. Please try again." });
     }
   };
 
@@ -227,7 +226,7 @@ const PostForm = ({ post }) => {
           <Input
             label="Featured Image"
             type="file"
-            accept="image/png, image/jpg, image/jpeg, image/webp"
+            accept="image/png, image/jpg, image/jpeg, image/webp, image/gif"
             className="mb-6"
             onInput={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -238,10 +237,13 @@ const PostForm = ({ post }) => {
             }}
             {...register("image", {
               required: !post,
-              validate: (files) =>
-                !files?.length ||
-                ["image/png", "image/jpeg", "image/webp"].includes(files[0].type) ||
-                "Please choose a PNG, JPG, or WebP image.",
+              validate: (files) => {
+                if (!files?.length) return true;
+                if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(files[0].type)) {
+                  return "Please choose a PNG, JPG, WebP, or GIF image.";
+                }
+                return files[0].size <= 5 * 1024 * 1024 || "Image must be 5 MB or smaller.";
+              },
             })}
           />
           {errors.image && (

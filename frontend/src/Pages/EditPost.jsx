@@ -7,6 +7,7 @@ import { Pencil } from "lucide-react";
 const EditPost = () => {
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -17,14 +18,25 @@ const EditPost = () => {
       return;
     }
 
-    appwriteService.getPost(slug).then((post) => {
-      if (post) {
-        setPost(post);
-      } else {
-        navigate("/");
-      }
-      setLoading(false);
-    });
+    let active = true;
+    appwriteService.getPost(slug)
+      .then((result) => {
+        if (!active) return;
+        if (result) {
+          setPost(result);
+        } else {
+          navigate("/");
+        }
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError.message || "Story could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [slug, navigate]);
 
   /* Loading UI */
@@ -37,6 +49,17 @@ const EditPost = () => {
             Loading post...
           </p>
         </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-pink-50 via-white to-purple-50 px-4">
+        <p className="text-center text-red-700" role="alert">{error}</p>
+        <button type="button" onClick={() => navigate("/profile/posts")} className="text-pink-700 underline">
+          Back to my posts
+        </button>
       </div>
     );
   }
