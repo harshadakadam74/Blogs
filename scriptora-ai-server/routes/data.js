@@ -103,8 +103,23 @@ function userView(user) {
     name: user.name,
     email: user.email,
     avatar: user.avatar || null,
+    role: user.role || "user",
     $createdAt: user.createdAt?.toISOString?.() || null,
   };
+}
+
+async function createNotification({ recipientId, actorId, actorName, type, postId = null, postTitle = null }) {
+  if (!recipientId || recipientId === actorId) return;
+  await getDatabase().collection("notifications").insertOne({
+    recipientId,
+    actorId,
+    actorName,
+    type,
+    postId,
+    postTitle,
+    read: false,
+    createdAt: new Date(),
+  });
 }
 
 const posts = () => getDatabase().collection("posts");
@@ -126,11 +141,36 @@ router.get("/posts/by-user/:userId", requireAuth, async (req, res) => {
 });
 
 router.get("/posts", async (req, res) => {
-  const documents = await posts()
-    .find({ status: "active" })
-    .sort({ createdAt: -1 })
-    .toArray();
-  return res.json(documentsResponse(documents, "post"));
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+  const search = String(req.query.search || "").trim().slice(0, 200);
+  const category = String(req.query.category || "").trim().slice(0, 60);
+  const sort = String(req.query.sort || "latest");
+  const filter = { status: "active" };
+  if (category && category !== "All") filter.category = category;
+  if (search) {
+    filter.$text = { $search: search };
+  }
+
+  const sortBy = sort === "oldest"
+    ? { createdAt: 1 }
+    : sort === "popular"
+      ? { views: -1, createdAt: -1 }
+      : sort === "trending"
+        ? { views: -1, createdAt: -1 }
+        : { createdAt: -1 };
+
+  const [documents, total] = await Promise.all([
+    posts().find(filter).sort(sortBy).skip((page - 1) * limit).limit(limit).toArray(),
+    posts().countDocuments(filter),
+  ]);
+  return res.json({
+    ...documentsResponse(documents, "post"),
+    total,
+    page,
+    limit,
+    pages: Math.max(1, Math.ceil(total / limit)),
+  });
 });
 
 router.get("/posts/:id/engagement", optionalAuth, async (req, res) => {
@@ -155,7 +195,13 @@ router.get("/posts/:id", optionalAuth, async (req, res) => {
   if (!post || (post.status !== "active" && post.userId !== req.user?._id.toString())) {
     return res.status(404).json({ error: "Story not found." });
   }
-  return res.json(documentView(post, "post"));
+  if (post.status === "active") {
+    await posts().updateOne({ _id: post._id }, { $inc: { views: 1 } });
+  }
+  return res.json(documentView(
+    post.status === "active" ? { ...post, views: (post.views || 0) + 1 } : post,
+    "post",
+  ));
 });
 
 router.post("/posts", requireAuth, async (req, res) => {
@@ -337,7 +383,12 @@ router.get("/likes", requireAuth, async (req, res) => {
 router.post("/likes", requireAuth, async (req, res) => {
   const postId = String(req.body?.postId || "");
   if (!postId) return res.status(400).json({ error: "Story id is required." });
-  await ensureActivePost(postId);
+  const post = await posts().findOne({ slug: postId, status: "active" });
+  if (!post) {
+    const error = new Error("Story not found.");
+    error.status = 404;
+    throw error;
+  }
   const result = await getDatabase().collection("likes").updateOne(
     { postId, userId: req.user._id.toString() },
     { $setOnInsert: { postId, userId: req.user._id.toString(), createdAt: new Date() } },
@@ -347,6 +398,16 @@ router.post("/likes", requireAuth, async (req, res) => {
     postId,
     userId: req.user._id.toString(),
   });
+  if (result.upsertedCount) {
+    await createNotification({
+      recipientId: post.userId,
+      actorId: req.user._id.toString(),
+      actorName: req.user.name,
+      type: "like",
+      postId,
+      postTitle: post.title,
+    });
+  }
   return res.status(result.upsertedCount ? 201 : 200).json(documentView(like));
 });
 
@@ -374,20 +435,65 @@ router.get("/comments", async (req, res) => {
 router.post("/comments", requireAuth, async (req, res) => {
   const postId = typeof req.body?.postId === "string" ? req.body.postId : "";
   const comment = typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+  const parentCommentId = typeof req.body?.parentCommentId === "string" ? req.body.parentCommentId : null;
   if (!postId || !comment || comment.length > maxCommentLength) {
     return res.status(400).json({ error: "Story id and a comment under 3000 characters are required." });
   }
-  await ensureActivePost(postId);
+  const post = await posts().findOne({ slug: postId, status: "active" });
+  if (!post) {
+    const error = new Error("Story not found.");
+    error.status = 404;
+    throw error;
+  }
+  if (parentCommentId && !ObjectId.isValid(parentCommentId)) {
+    return res.status(400).json({ error: "The reply target is invalid." });
+  }
   const document = {
     postId,
     userId: req.user._id.toString(),
     authorName: req.user.name,
     comment,
+    ...(parentCommentId && { parentCommentId }),
     createdAt: new Date(),
   };
   const result = await getDatabase().collection("comments").insertOne(document);
   document._id = result.insertedId;
+  await createNotification({
+    recipientId: post.userId,
+    actorId: req.user._id.toString(),
+    actorName: req.user.name,
+    type: parentCommentId ? "reply" : "comment",
+    postId,
+    postTitle: post.title,
+  });
   return res.status(201).json(documentView(document));
+});
+
+router.patch("/comments/:id", requireAuth, async (req, res) => {
+  if (!ObjectId.isValid(req.params.id)) return res.status(404).json({ error: "Comment not found." });
+  const comment = typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+  if (!comment || comment.length > maxCommentLength) {
+    return res.status(400).json({ error: "Comment must contain 1 to 3000 characters." });
+  }
+  const result = await getDatabase().collection("comments").findOneAndUpdate(
+    { _id: new ObjectId(req.params.id), userId: req.user._id.toString() },
+    { $set: { comment, updatedAt: new Date() } },
+    { returnDocument: "after" },
+  );
+  if (!result) return res.status(404).json({ error: "Comment not found." });
+  return res.json(documentView(result));
+});
+
+router.delete("/comments/:id", requireAuth, async (req, res) => {
+  if (!ObjectId.isValid(req.params.id)) return res.status(404).json({ error: "Comment not found." });
+  const database = getDatabase();
+  const result = await database.collection("comments").deleteOne({
+    _id: new ObjectId(req.params.id),
+    userId: req.user._id.toString(),
+  });
+  if (!result.deletedCount) return res.status(404).json({ error: "Comment not found." });
+  await database.collection("comments").deleteMany({ parentCommentId: req.params.id });
+  return res.json({ success: true });
 });
 
 router.get("/bookmarks", requireAuth, async (req, res) => {
@@ -471,6 +577,14 @@ router.post("/follows", requireAuth, async (req, res) => {
     { upsert: true },
   );
   const follow = await getDatabase().collection("follows").findOne({ followerId, followingId });
+  if (result.upsertedCount) {
+    await createNotification({
+      recipientId: followingId,
+      actorId: followerId,
+      actorName: req.user.name,
+      type: "follow",
+    });
+  }
   return res.status(result.upsertedCount ? 201 : 200).json(documentView(follow));
 });
 
@@ -482,6 +596,71 @@ router.delete("/follows/:id", requireAuth, async (req, res) => {
   });
   if (!result.deletedCount) return res.status(404).json({ error: "Follow not found." });
   return res.json({ success: true });
+});
+
+router.get("/notifications", requireAuth, async (req, res) => {
+  const database = getDatabase();
+  const filter = { recipientId: req.user._id.toString() };
+  const [documents, unreadCount] = await Promise.all([
+    database.collection("notifications").find(filter).sort({ createdAt: -1 }).limit(50).toArray(),
+    database.collection("notifications").countDocuments({ ...filter, read: false }),
+  ]);
+  return res.json({ documents: documents.map((item) => documentView(item)), unreadCount });
+});
+
+router.patch("/notifications/read", requireAuth, async (req, res) => {
+  await getDatabase().collection("notifications").updateMany(
+    { recipientId: req.user._id.toString(), read: false },
+    { $set: { read: true, updatedAt: new Date() } },
+  );
+  return res.json({ success: true });
+});
+
+router.patch("/notifications/:id/read", requireAuth, async (req, res) => {
+  if (!ObjectId.isValid(req.params.id)) return res.status(404).json({ error: "Notification not found." });
+  const result = await getDatabase().collection("notifications").updateOne(
+    { _id: new ObjectId(req.params.id), recipientId: req.user._id.toString() },
+    { $set: { read: true, updatedAt: new Date() } },
+  );
+  if (!result.matchedCount) return res.status(404).json({ error: "Notification not found." });
+  return res.json({ success: true });
+});
+
+router.get("/dashboard", requireAuth, async (req, res) => {
+  const database = getDatabase();
+  const userId = req.user._id.toString();
+  const userPosts = await posts().find({ userId }).toArray();
+  const activePosts = userPosts.filter((post) => post.status === "active");
+  const slugs = activePosts.map((post) => post.slug);
+  const [likes, comments, followers, following, bookmarks] = await Promise.all([
+    slugs.length ? database.collection("likes").countDocuments({ postId: { $in: slugs } }) : 0,
+    slugs.length ? database.collection("comments").countDocuments({ postId: { $in: slugs } }) : 0,
+    database.collection("follows").countDocuments({ followingId: userId }),
+    database.collection("follows").countDocuments({ followerId: userId }),
+    database.collection("bookmarks").countDocuments({ userId }),
+  ]);
+  const recentPosts = activePosts
+    .sort((a, b) => (b.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0))
+    .slice(0, 5)
+    .map((post) => documentView(post, "post"));
+  const popularPosts = activePosts
+    .sort((a, b) => (b.views || 0) - (a.views || 0))
+    .slice(0, 5)
+    .map((post) => documentView(post, "post"));
+  return res.json({
+    stats: {
+      published: activePosts.length,
+      drafts: userPosts.filter((post) => post.status !== "active").length,
+      views: activePosts.reduce((sum, post) => sum + (post.views || 0), 0),
+      likes,
+      comments,
+      followers,
+      following,
+      bookmarks,
+    },
+    recentPosts,
+    popularPosts,
+  });
 });
 
 router.get("/settings/notifications", requireAuth, async (req, res) => {

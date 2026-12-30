@@ -111,6 +111,12 @@ const apiService = {
 
   addComment: (data) => apiRequest("/comments", { method: "POST", body: data }),
   getComments: (postId) => apiRequest(`/comments?${queryString({ postId })}`),
+  updateComment: (id, comment) =>
+    apiRequest(`/comments/${encodeURIComponent(id)}`, { method: "PATCH", body: { comment } }),
+  deleteComment: async (id) => {
+    await apiRequest(`/comments/${encodeURIComponent(id)}`, { method: "DELETE" });
+    return true;
+  },
 
   getPostsByUser: (userId) =>
     apiRequest(`/posts/by-user/${encodeURIComponent(userId)}`),
@@ -150,6 +156,11 @@ const apiService = {
       throw error;
     }
   },
+  getNotifications: () => apiRequest("/notifications"),
+  markNotificationsRead: () => apiRequest("/notifications/read", { method: "PATCH" }),
+  markNotificationRead: (id) =>
+    apiRequest(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" }),
+  getDashboard: () => apiRequest("/dashboard"),
 };
 
 function uploadImage(file, kind) {

@@ -19,14 +19,26 @@ export async function connectDatabase() {
   await Promise.all([
     database.collection("users").createIndex({ email: 1 }, { unique: true }),
     database.collection("posts").createIndex({ slug: 1 }, { unique: true }),
+    database.collection("posts").createIndex({ status: 1, createdAt: -1 }),
+    database.collection("posts").createIndex({ status: 1, category: 1, createdAt: -1 }),
+    database.collection("posts").createIndex({ userId: 1, status: 1, createdAt: -1 }),
+    database.collection("posts").createIndex({ title: "text", content: "text", authorName: "text", category: "text" }),
     database.collection("sessions").createIndex({ tokenHash: 1 }, { unique: true }),
     database.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection("passwordResets").createIndex({ tokenHash: 1 }, { unique: true }),
     database.collection("passwordResets").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection("likes").createIndex({ postId: 1, userId: 1 }, { unique: true }),
+    database.collection("likes").createIndex({ userId: 1, createdAt: -1 }),
     database.collection("bookmarks").createIndex({ postId: 1, userId: 1 }, { unique: true }),
+    database.collection("bookmarks").createIndex({ userId: 1, createdAt: -1 }),
     database.collection("follows").createIndex({ followerId: 1, followingId: 1 }, { unique: true }),
+    database.collection("follows").createIndex({ followerId: 1, createdAt: -1 }),
+    database.collection("follows").createIndex({ followingId: 1, createdAt: -1 }),
     database.collection("userSettings").createIndex({ userId: 1 }, { unique: true }),
+    database.collection("comments").createIndex({ postId: 1, createdAt: 1 }),
+    database.collection("comments").createIndex({ userId: 1, createdAt: -1 }),
+    database.collection("notifications").createIndex({ recipientId: 1, createdAt: -1 }),
+    database.collection("notifications").createIndex({ recipientId: 1, read: 1, createdAt: -1 }),
   ]);
 }
 

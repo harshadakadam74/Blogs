@@ -31,6 +31,7 @@ function publicUser(user) {
     name: user.name,
     email: user.email,
     avatar: user.avatar || null,
+    role: user.role || "user",
     $createdAt: user.createdAt?.toISOString?.() || null,
   };
 }
@@ -114,6 +115,7 @@ router.post("/signup", async (req, res) => {
     email: normalizedEmail,
     passwordHash: await hashPassword(password),
     avatar: null,
+    role: "user",
     createdAt: new Date(),
   };
 
