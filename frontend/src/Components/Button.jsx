@@ -2,12 +2,7 @@
 function Button({
   children,
   type = "button",
-  bgColor = `
-    bg-gradient-to-r
-    from-[#F58529]
-    via-[#DD2A7B]
-    to-[#8134AF]
-  `,
+  bgColor = "bg-[var(--burgundy)]",
   textColor = "text-white",
   className = "",
   ...props

@@ -264,8 +264,7 @@ const AIStudio = () => {
   };
 
   return (
-    <div className="relative min-h-screen bg-linear-to-br from-[#FCF0F7] via-white to-[#F8F5FF] py-10 px-4 lg:px-8">
-      <div className="absolute inset-x-0 top-0 h-72 bg-[radial-gradient(circle_at_top_right,rgba(251,207,232,0.35),transparent_40%)] pointer-events-none" />
+    <div className="editorial-page relative min-h-screen bg-[var(--paper)] px-4 py-8 lg:px-8">
       <div className="mx-auto max-w-400">
         <div className="mb-8 grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="rounded-[40px] border border-pink-100 bg-white/95 px-8 py-10 shadow-2xl">

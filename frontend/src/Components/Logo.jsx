@@ -1,70 +1,15 @@
-import { Feather } from "lucide-react";
-
 function Logo({ width = "auto" }) {
   return (
-    <div
-      className="flex items-center gap-3 group"
-      style={{ width }}
-    >
-      {/* Logo Icon */}
-      <div
-        className="
-          w-12 h-12
-          rounded-2xl
-          bg-gradient-to-br
-          from-[#F58529]
-          via-[#DD2A7B]
-          to-[#8134AF]
-          flex
-          items-center
-          justify-center
-          shadow-lg
-          group-hover:scale-110
-          transition-all
-          duration-300
-        "
-      >
-        <Feather className="text-white" size={24} />
-      </div>
-
-      {/* Logo Text */}
+    <div className="group flex items-center gap-3" style={{ width }}>
+      <span className="grid h-10 w-10 place-items-center border border-[var(--gold)] rounded-full font-serif text-xl text-[var(--burgundy)]">
+        S
+      </span>
       <div>
-        <h1
-          className="
-            text-4xl
-            font-black
-            tracking-tight
-            leading-none
-          "
-        >
-          <span className="text-[#282222]">Script</span>
-          <span
-            className="
-              bg-gradient-to-r
-              from-[#F58529]
-              via-[#DD2A7B]
-              to-[#8134AF]
-              bg-clip-text
-              text-transparent
-            "
-          >
-            ora
-          </span>
-        </h1>
-
-        <p
-          className="
-            hidden
-            sm:block
-            text-[11px]
-            font-semibold
-            tracking-[0.25em]
-            uppercase
-            text-gray-500
-            mt-1
-          "
-        >
-          Share Your Story
+        <div className="editorial-title text-[26px] font-bold leading-none tracking-[0.08em] text-[var(--ink)]">
+          SCRIPTORA
+        </div>
+        <p className="mt-1 hidden text-[9px] font-semibold uppercase tracking-[0.32em] text-[var(--ink-muted)] sm:block">
+          Stories worth your time
         </p>
       </div>
     </div>

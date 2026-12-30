@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import appwriteService from "../services/api";
 import { Button, Container, PostCard } from "../Components";
-import { FileText, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const AllPosts = () => {
+  const [searchParams] = useSearchParams();
   const categories = [
     "All",
     "Technology",
@@ -16,28 +18,36 @@ const AllPosts = () => {
   const postsPerPage = 6;
 
   const [posts, setPosts] = useState([]);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [searchTerm, setSearchTerm] = useState(searchParams.get("search") || "");
+  const [selectedCategory, setSelectedCategory] = useState(searchParams.get("category") || "All");
+  const [sortTerm, setSortTerm] = useState(searchParams.get("sort") || "latest");
   const [currentPage, setCurrentPage] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [loadState, setLoadState] = useState({ key: null, error: "" });
+  const requestKey = JSON.stringify([searchTerm, selectedCategory, sortTerm]);
+  const loading = loadState.key !== requestKey;
+  const loadError = loading ? "" : loadState.error;
 
   useEffect(() => {
     let active = true;
-    appwriteService.getPosts()
+    appwriteService.getPosts({
+      search: searchTerm,
+      category: selectedCategory,
+      sort: sortTerm,
+      limit: 50,
+    })
       .then((result) => {
-        if (active) setPosts(result?.documents ?? []);
+        if (active) {
+          setPosts(result?.documents ?? []);
+          setLoadState({ key: requestKey, error: "" });
+        }
       })
       .catch((error) => {
-        if (active) setLoadError(error.message || "Posts could not be loaded.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        if (active) setLoadState({ key: requestKey, error: error.message || "Posts could not be loaded." });
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [searchTerm, selectedCategory, sortTerm, requestKey]);
 
   const filteredPosts = posts.filter((post) => {
     const searchValue = searchTerm.toLowerCase().trim();
@@ -82,323 +92,138 @@ const AllPosts = () => {
     currentPage * postsPerPage,
   );
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-purple-50 to-yellow-50 px-4">
-        <div className="text-center bg-white/70 backdrop-blur-md px-8 py-10 rounded-3xl shadow-lg border border-pink-100">
-          {/* Spinner */}
-          <div className="relative flex justify-center items-center">
-            <div className="w-14 h-14 border-4 border-pink-300 border-t-transparent rounded-full animate-spin"></div>
-
-            {/* inner glow */}
-            <div className="absolute w-10 h-10 bg-gradient-to-r from-pink-400 via-purple-400 to-orange-400 rounded-full opacity-20 blur-md"></div>
-          </div>
-
-          {/* Text */}
-          <p className="mt-5 text-sm sm:text-base text-gray-600 font-medium">
-            Loading your feed...
-          </p>
-
-          {/* subtle hint */}
-          <p className="mt-1 text-xs text-gray-400">
-            Bringing fresh stories for you...
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen py-5 sm:py-8 bg-gradient-to-br from-pink-50 via-white to-purple-50 text-gray-900">
+    <main className="min-h-screen bg-[var(--paper)] py-8 text-[var(--ink)] sm:py-12">
       <Container>
-        {/* Hero Section */}
-        <div className="text-center mb-10 sm:mb-14 px-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div className="w-full">
-              {/* Badge */}
-              <span
-                className="inline-flex items-center px-4 py-2 rounded-full 
-        bg-gradient-to-r from-pink-100 via-purple-100 to-orange-100 
-        text-purple-700 font-semibold text-xs sm:text-sm shadow-sm"
-              >
-                ✨ Scriptora Community
-              </span>
-
-              {/* Title */}
-              <h1 className="mt-5 text-4xl sm:text-6xl md:text-7xl font-black leading-tight">
-                <span className="bg-black text-transparent bg-clip-text">
-                  Explore Posts
-                </span>
-              </h1>
-
-              {/* Subtitle */}
-              <p className="mt-4 text-sm sm:text-base text-gray-600 max-w-2xl mx-auto">
-                Discover inspiring stories, tutorials, ideas, and insights
-                shared by creators around the world.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Search + Categories */}
-        <div className="mb-10 px-4 sm:px-0">
-          <div className="max-w-4xl mx-auto space-y-6">
-            {/* Label */}
-            <div className="text-center">
-              <label
-                htmlFor="search-posts"
-                className="block text-2xl font-bold text-gray-700"
-              >
-                Search Posts
-              </label>
-            </div>
-
-            {/* Search Bar */}
-            <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
-              <div className="flex-1">
-                <input
-                  id="search-posts"
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => {
-                    setSearchTerm(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  placeholder="Search inspiring stories..."
-                  className="
-            w-full px-5 py-4
-            rounded-full
-            bg-white/70 backdrop-blur-md
-            border border-pink-100
-            shadow-sm
-            outline-none
-            transition
-            focus:ring-4 focus:ring-pink-100
-            focus:border-pink-300
-          "
-                />
+        <div className="mx-auto max-w-6xl px-4">
+          <header className="border-b border-[var(--ink)] pb-7">
+            <div className="flex flex-wrap items-end justify-between gap-5">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[var(--burgundy)]">Scriptora journal</p>
+                <h1 className="mt-3 editorial-title text-5xl leading-none sm:text-7xl">Explore stories.</h1>
+                <p className="mt-4 max-w-2xl text-sm leading-6 text-[var(--ink-muted)] sm:text-base">
+                  Discover thoughtful perspectives and ideas shared by writers around the world.
+                </p>
               </div>
-
-              <Button
-                type="button"
-                onClick={() => {
-                  setSearchTerm(searchTerm.trim());
-                  setCurrentPage(1);
-                }}
-                className="
-          
-         px-6 py-4
-          rounded-full
-          font-semibold
-        "
-              >
-                <Search />
-              </Button>
+              <Link to="/add-post" className="border-b border-[var(--ink)] pb-2 text-[10px] font-bold uppercase tracking-[0.14em]">Write a story</Link>
             </div>
+          </header>
 
-            {/* Categories */}
-            <div className="flex flex-wrap justify-center gap-3 pt-2">
-              {categories.map((category) => (
-                <button
-                  key={category}
+          <section className="border-b border-[var(--border)] py-6 sm:py-8" aria-label="Filter stories">
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <div className="flex min-w-0 flex-1 items-center border border-[var(--border)] bg-[var(--surface)] px-4 focus-within:border-[var(--burgundy)]">
+                  <Search size={17} className="mr-3 shrink-0 text-[var(--ink-muted)]" />
+                  <label htmlFor="search-posts" className="sr-only">Search stories</label>
+                  <input
+                    id="search-posts"
+                    type="text"
+                    value={searchTerm}
+                    onChange={(event) => {
+                      setSearchTerm(event.target.value);
+                      setCurrentPage(1);
+                    }}
+                    placeholder="Search stories, writers and topics"
+                    className="min-w-0 flex-1 bg-transparent py-3.5 text-sm outline-none placeholder:text-[var(--ink-muted)]"
+                  />
+                </div>
+                <Button
+                  type="button"
                   onClick={() => {
-                    setSelectedCategory(category);
+                    setSearchTerm(searchTerm.trim());
                     setCurrentPage(1);
                   }}
-                  className={`
-            px-5 py-2 rounded-full text-sm font-medium transition-all
-            ${
-              selectedCategory === category
-                ? "bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] text-white shadow-md"
-                : "bg-white/70 text-gray-700 border border-pink-100 hover:bg-pink-50"
-            }
-          `}
+                  className="rounded-none px-5 py-3 text-xs uppercase tracking-[0.12em]"
                 >
-                  {category}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Posts Grid */}
-        {loadError ? (
-          <p className="py-16 text-center text-red-700" role="alert">{loadError}</p>
-        ) : posts.length > 0 ? (
-          filteredPosts.length > 0 ? (
-            <>
-              {/* Feed Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 px-3 sm:px-0">
-                {currentPosts.map((post) => (
-                  <div
-                    key={post.$id}
-                    className="
-              transition-all duration-300
-              hover:-translate-y-1 hover:scale-[1.01]
-            "
+                  Search
+                </Button>
+                <label className="sr-only" htmlFor="story-sort">Sort stories</label>
+                <select
+                  id="story-sort"
+                  value={sortTerm}
+                  onChange={(event) => setSortTerm(event.target.value)}
+                  className="border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--ink)] outline-none focus:border-[var(--burgundy)]"
+                >
+                  <option value="latest">Latest</option>
+                  <option value="oldest">Oldest</option>
+                  <option value="popular">Most popular</option>
+                  <option value="trending">Trending</option>
+                </select>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {categories.map((category) => (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory(category);
+                      setCurrentPage(1);
+                    }}
+                    aria-pressed={selectedCategory === category}
+                    className={`border px-3.5 py-2 text-[10px] font-bold uppercase tracking-[0.1em] transition ${
+                      selectedCategory === category
+                        ? "border-[var(--burgundy)] bg-[var(--burgundy)] text-white"
+                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--burgundy)] hover:text-[var(--burgundy)]"
+                    }`}
                   >
-                    <div
-                      className="
-                bg-white/70 backdrop-blur-md
-                rounded-3xl
-                shadow-md
-                hover:shadow-2xl
-                border border-pink-100
-                overflow-hidden
-                transition-all duration-300
-              "
-                    >
-                      <PostCard
-                        $id={post.$id}
-                        title={post.title}
-                        featuredImage={post.featuredImage}
-                        category={post.category || post.categories}
-                      />
-                    </div>
-                  </div>
+                    {category}
+                  </button>
                 ))}
               </div>
+            </div>
+          </section>
 
-              {/* Pagination */}
-              <div
-                className="
-          mt-10
-          flex flex-col sm:flex-row
-          items-center justify-between gap-4
-          rounded-3xl
-          bg-white/70 backdrop-blur-md
-          border border-pink-100
-          px-5 py-4
-          shadow-sm
-          text-sm text-gray-700
-        "
-              >
-                <div className="font-medium">
-                  Page {currentPage} of {totalPages}
-                </div>
-
-                <div className="flex items-center gap-3">
+          {loadError ? (
+            <div className="my-10 border-l-2 border-[var(--burgundy)] bg-[var(--surface)] px-5 py-4 text-sm text-[var(--burgundy)]" role="alert">{loadError}</div>
+          ) : loading ? (
+            <div className="grid gap-x-7 gap-y-10 py-8 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading stories">
+              {[0, 1, 2, 3, 4, 5].map((item) => <div key={item} className="animate-pulse">
+                <div className="aspect-[4/3] bg-[var(--surface-muted)]" />
+                <div className="mt-5 h-3 w-1/3 bg-[var(--surface-muted)]" />
+                <div className="mt-3 h-8 w-4/5 bg-[var(--surface-muted)]" />
+                <div className="mt-3 h-4 w-full bg-[var(--surface-muted)]" />
+              </div>)}
+            </div>
+          ) : filteredPosts.length > 0 ? (
+            <>
+              <div className="grid gap-x-7 gap-y-10 py-8 sm:grid-cols-2 lg:grid-cols-3">
+                {currentPosts.map((post) => <PostCard key={post.$id} {...post} />)}
+              </div>
+              <nav className="flex flex-col items-center justify-between gap-4 border-t border-[var(--border)] py-5 text-sm sm:flex-row" aria-label="Story pagination">
+                <p className="text-[var(--ink-muted)]">Page {currentPage} of {totalPages} <span className="px-2">·</span>{filteredPosts.length} stories</p>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
                     disabled={currentPage === 1}
-                    className="
-              px-5 py-2 rounded-full
-              border border-pink-200
-              bg-white
-              hover:bg-pink-50
-              transition
-              disabled:opacity-50
-              disabled:cursor-not-allowed
-            "
+                    className="border border-[var(--border)] px-4 py-2 text-xs font-semibold transition hover:border-[var(--burgundy)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Previous
                   </button>
-
                   <button
                     type="button"
-                    onClick={() =>
-                      setCurrentPage((p) => Math.min(totalPages, p + 1))
-                    }
+                    onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
                     disabled={currentPage === totalPages}
-                    className="
-              px-5 py-2 rounded-full
-              bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF]
-              text-white font-medium
-              shadow-md
-              hover:scale-105
-              transition
-              disabled:opacity-50
-              disabled:cursor-not-allowed
-            "
+                    className="border border-[var(--burgundy)] bg-[var(--burgundy)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[var(--burgundy-deep)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Next
                   </button>
                 </div>
-              </div>
+              </nav>
             </>
           ) : (
-            <div className="flex flex-col justify-center items-center py-20 sm:py-28 px-4 text-center">
-              {/* Icon */}
-              <div className="relative mb-5">
-                <div className="text-6xl sm:text-7xl text-pink-400">
-                  <Search />
-                </div>
-
-                {/* soft glow */}
-                <div className="absolute inset-0 bg-gradient-to-r from-pink-300 via-purple-300 to-orange-300 opacity-20 blur-2xl rounded-full"></div>
-              </div>
-
-              {/* Title */}
-              <h2 className="text-xl sm:text-3xl font-bold text-gray-800">
-                No posts found
-              </h2>
-
-              {/* Subtitle */}
-              <p className="text-sm sm:text-base text-gray-500 mt-3 max-w-md">
-                We couldn’t find anything matching your search or selected
-                category. Try exploring different topics or keywords.
+            <div className="border-b border-[var(--border)] px-4 py-16 text-center sm:py-24">
+              <Search size={26} className="mx-auto text-[var(--gold)]" />
+              <h2 className="mt-4 editorial-title text-3xl">{posts.length ? "No stories match your filters." : "No stories published yet."}</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--ink-muted)]">
+                {posts.length ? "Try a different search or category to discover more of the journal." : "When writers publish, their stories will appear here."}
               </p>
-
-              {/* Hint chips */}
-              <div className="flex flex-wrap justify-center gap-2 mt-6">
-                {["Technology", "AI", "Programming", "Education"].map((tag) => (
-                  <span
-                    key={tag}
-                    className="
-          px-4 py-2 text-xs sm:text-sm
-          rounded-full
-          bg-white/70 backdrop-blur-md
-          border border-pink-100
-          text-gray-600
-        "
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
+              {posts.length === 0 && <Link to="/add-post" className="mt-5 inline-flex border-b border-[var(--ink)] pb-1 text-xs font-bold uppercase tracking-[0.12em]">Write the first story</Link>}
             </div>
-          )
-        ) : (
-          <div className="flex flex-col justify-center items-center py-20 sm:py-28 px-4 text-center">
-            {/* Icon */}
-            <div className="relative mb-5">
-              <div className="text-6xl sm:text-7xl text-purple-400">
-                <FileText />
-              </div>
-
-              {/* glow effect */}
-              <div className="absolute inset-0 bg-gradient-to-r from-pink-300 via-purple-300 to-orange-300 opacity-20 blur-2xl rounded-full"></div>
-            </div>
-
-            {/* Title */}
-            <h2 className="text-xl sm:text-3xl font-bold text-gray-800">
-              No posts yet
-            </h2>
-
-            {/* Subtitle */}
-            <p className="text-sm sm:text-base text-gray-500 mt-3 max-w-md">
-              Be the first creator to share a story. Inspire the community with
-              your thoughts, ideas, or tutorials.
-            </p>
-
-            {/* CTA hint */}
-            <div className="mt-6">
-              <Link
-                to={`/add-post`}
-                className="
-                 px-6 py-3
-                 rounded-full
-                  font-medium
-               "
-              >
-                <Button>Create First Post</Button>
-              </Link>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </Container>
-    </div>
+    </main>
   );
 };
 

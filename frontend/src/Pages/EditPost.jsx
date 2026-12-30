@@ -65,7 +65,7 @@ const EditPost = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-pink-50 via-white to-purple-50 py-8 sm:py-12">
+    <div className="min-h-screen bg-[var(--paper)] py-8 sm:py-12">
 
       <Container>
 

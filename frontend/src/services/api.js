@@ -77,8 +77,9 @@ const apiService = {
     apiRequest(`/posts/${encodeURIComponent(id)}`),
   getPostEngagement: (id) =>
     apiRequest(`/posts/${encodeURIComponent(id)}/engagement`),
-  getPosts: () => apiRequest("/posts"),
+  getPosts: (params = {}) => apiRequest(`/posts${Object.keys(params).length ? `?${queryString(params)}` : ""}`),
   getFeaturedPosts: () => apiRequest("/posts/featured"),
+  getPopularWriters: () => apiRequest("/writers/popular"),
   toggleFeatured: (id, featured) =>
     apiRequest(`/posts/${encodeURIComponent(id)}/featured`, {
       method: "PATCH",
@@ -97,6 +98,10 @@ const apiService = {
 
   updateUserName: (id, name) =>
     apiRequest("/users/me", { method: "PATCH", body: { id, name } }),
+  updateUserBio: (bio) =>
+    apiRequest("/users/me", { method: "PATCH", body: { bio } }),
+  updateUserProfile: (data) =>
+    apiRequest("/users/me", { method: "PATCH", body: data }),
   updateUserAvatar: (id, avatar) =>
     apiRequest("/users/me", { method: "PATCH", body: { id, avatar } }),
 
@@ -161,6 +166,8 @@ const apiService = {
   markNotificationRead: (id) =>
     apiRequest(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" }),
   getDashboard: () => apiRequest("/dashboard"),
+  subscribeNewsletter: (email) =>
+    apiRequest("/newsletter", { method: "POST", body: { email } }),
 };
 
 function uploadImage(file, kind) {

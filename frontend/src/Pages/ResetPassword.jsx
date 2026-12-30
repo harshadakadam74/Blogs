@@ -20,50 +20,27 @@ function ResetPassword() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 bg-gradient-to-br from-pink-50 via-white to-purple-50">
-      <div className="w-full max-w-md bg-white/70 backdrop-blur-md border border-pink-100 rounded-3xl shadow-xl p-8">
-        <h1 className="text-3xl font-black text-center text-gray-900">
-          Reset Password
-        </h1>
-        <p className="text-center text-gray-500 mt-2 mb-6">
-          Choose a new password for your account.
-        </p>
-        {error && (
-          <p className="mb-4 text-center text-red-600" role="alert">
-            {error}
-          </p>
-        )}
-        <form onSubmit={handleSubmit(resetPassword)} className="space-y-5">
-          <input
-            type="password"
-            autoComplete="new-password"
-            placeholder="New password"
-            className="w-full rounded-2xl border border-pink-100 bg-white/80 px-4 py-3 outline-none focus:ring-4 focus:ring-pink-100"
-            {...register("password", { required: true, minLength: 8 })}
-          />
-          <input
-            type="password"
-            autoComplete="new-password"
-            placeholder="Confirm new password"
-            className="w-full rounded-2xl border border-pink-100 bg-white/80 px-4 py-3 outline-none focus:ring-4 focus:ring-pink-100"
-            {...register("confirmPassword", {
-              required: true,
-              validate: (value) => value === getValues("password") || "Passwords do not match",
-            })}
-          />
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-2xl py-3 font-semibold text-white bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF]"
-          >
-            Set New Password
+    <main className="grid min-h-[calc(100vh-80px)] place-items-center bg-[var(--paper)] px-5 py-12">
+      <div className="w-full max-w-md border-y border-[var(--border)] py-10">
+        <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--burgundy)]">Secure your account</p>
+        <h1 className="mt-3 editorial-title text-5xl leading-none">Choose a new password</h1>
+        {error && <p className="mt-5 border-l-2 border-[var(--burgundy)] pl-3 text-sm text-[var(--burgundy)]" role="alert">{error}</p>}
+        <form onSubmit={handleSubmit(resetPassword)} className="mt-8 space-y-6">
+          <div>
+            <label htmlFor="reset-password" className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">New password</label>
+            <input id="reset-password" type="password" autoComplete="new-password" className="mt-2 w-full border-b border-[var(--border)] bg-transparent py-3 outline-none focus:border-[var(--burgundy)]" {...register("password", { required: true, minLength: 8 })} />
+          </div>
+          <div>
+            <label htmlFor="reset-confirm" className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Confirm password</label>
+            <input id="reset-confirm" type="password" autoComplete="new-password" className="mt-2 w-full border-b border-[var(--border)] bg-transparent py-3 outline-none focus:border-[var(--burgundy)]" {...register("confirmPassword", { required: true, validate: (value) => value === getValues("password") || "Passwords do not match" })} />
+          </div>
+          <button type="submit" disabled={isSubmitting} className="w-full bg-[var(--burgundy)] px-6 py-3 text-xs font-bold uppercase tracking-[0.12em] text-white disabled:opacity-50">
+            {isSubmitting ? "Saving..." : "Set new password"}
           </button>
         </form>
-        <Link to="/login" className="block mt-5 text-center text-sm text-pink-700">
-          Back to sign in
-        </Link>
+        <Link to="/login" className="mt-6 block text-center text-sm font-semibold text-[var(--burgundy)]">Back to sign in</Link>
       </div>
-    </div>
+    </main>
   );
 }
 

@@ -39,6 +39,13 @@ import EditProfile from "./Pages/EditProfile";
 import NotFound from "./Pages/NotFound";
 import { AddPost, AIStudio, EditPost } from "./routeComponents";
 
+const savedTheme = window.localStorage.getItem("scriptora-theme");
+const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+document.documentElement.classList.toggle(
+  "dark",
+  savedTheme ? savedTheme === "dark" : prefersDark,
+);
+
 const router = createBrowserRouter(
   createRoutesFromElements(
     <Route path="/" element={<App />}>

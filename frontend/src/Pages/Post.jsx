@@ -6,6 +6,7 @@ import parse from "html-react-parser";
 import DOMPurify from "dompurify";
 import { useSelector } from "react-redux";
 import { Button } from "../Components/index";
+import EditorialImage from "../Components/EditorialImage";
 import {
   ArrowUp,
   Bookmark,
@@ -333,81 +334,62 @@ const Post = () => {
 
   if (!post) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-white to-purple-50 relative overflow-hidden">
-        <div className="absolute -top-32 -left-24 w-80 h-80 rounded-full bg-pink-300/30 blur-3xl"></div>
-        <div className="absolute bottom-0 -right-20 w-96 h-96 rounded-full bg-orange-300/20 blur-3xl"></div>
-        <div className="relative bg-white/80 backdrop-blur-xl border border-white/50 shadow-2xl rounded-[32px] px-10 py-12 text-center">
-          <div className={`mx-auto h-16 w-16 rounded-full border-[5px] border-transparent border-t-[#F58529] border-r-[#DD2A7B] border-b-[#8134AF] ${loading ? "animate-spin" : ""}`}></div>
-          <div className="mt-6">
-            <img
-              src="/logo.png"
-              alt="Scriptora"
-              className="w-14 h-14 mx-auto rounded-2xl shadow-lg"
-            />
-          </div>
-          <h2 className="mt-6 text-2xl font-black bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] bg-clip-text text-transparent">
-            {loadError || "Loading Story..."}
+      <div className="flex min-h-[70vh] items-center justify-center bg-[var(--paper)] px-4">
+        <div className="w-full max-w-lg border border-[var(--border)] bg-[var(--surface)] px-8 py-10 text-center sm:px-12">
+          {loading && <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--burgundy)]" />}
+          <h2 className="mt-6 editorial-title text-3xl text-[var(--ink)]">
+            {loadError || "Preparing your story"}
           </h2>
-          <p className="mt-3 text-gray-500" role={loadError ? "alert" : "status"}>
+          <p className="mt-3 text-sm text-[var(--ink-muted)]" role={loadError ? "alert" : "status"}>
             {loadError ? (
-              <Link to="/all-posts" className="text-pink-700 underline">Back to stories</Link>
+              <Link to="/all-posts" className="text-[var(--burgundy)] underline">Back to stories</Link>
             ) : (
-              "Preparing your article for reading."
+              "Loading the article for reading."
             )}
           </p>
-          <div className="flex justify-center gap-2 mt-6">
-            <span className="w-3 h-3 rounded-full bg-pink-500 animate-bounce"></span>
-            <span
-              className="w-3 h-3 rounded-full bg-purple-500 animate-bounce"
-              style={{ animationDelay: "0.15s" }}
-            ></span>
-            <span
-              className="w-3 h-3 rounded-full bg-orange-500 animate-bounce"
-              style={{ animationDelay: "0.3s" }}
-            ></span>
-          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="relative min-h-screen bg-gradient-to-br from-white via-[#FFF5F8] to-[#FFF1E8] pb-24">
-      <div className="fixed inset-x-0 top-0 h-1 z-50 bg-slate-200/60">
+    <div className="reading-page relative min-h-screen bg-[var(--paper)] pb-24">
+      <div className="fixed inset-x-0 top-0 z-50 h-1 bg-[var(--border)]">
         <div
-          className="h-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] transition-all duration-200"
+          className="h-full bg-[var(--burgundy)] transition-all duration-200"
           style={{ width: `${progress}%` }}
         />
       </div>
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(251,207,232,0.45),_transparent_40%)] pointer-events-none" />
-      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[540px] h-[540px] rounded-full bg-purple-200/40 blur-[160px] pointer-events-none" />
       <Container>
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <section className="relative overflow-hidden rounded-[40px] border border-pink-100 bg-white/95 shadow-2xl py-10 px-6 sm:px-10 md:p-14 mb-10">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(253,224,220,0.8),_transparent_28%)] opacity-70 pointer-events-none" />
-            <div className="relative z-10 space-y-7">
-              <span className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#FCE7F3] via-[#FDE68A] to-[#FED7AA] px-4 py-2 text-sm font-semibold text-pink-700 shadow-sm">
-                {post.category || "AI"}
+          <section className="mb-8 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-8 sm:px-10 sm:py-12 md:px-14">
+            <div className="space-y-6">
+              <span className="inline-flex border border-[var(--border)] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--burgundy)]">
+                {post.category || "From the journal"}
               </span>
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-slate-900">
+              <h1 className="editorial-title max-w-5xl text-4xl font-semibold leading-[0.94] tracking-tight text-[var(--ink)] sm:text-6xl lg:text-7xl">
                 {post.title}
               </h1>
               {excerpt(post.content) && (
-                <p className="max-w-3xl text-lg leading-8 text-slate-600">
+                <p className="max-w-3xl text-base leading-7 text-[var(--ink-muted)] sm:text-lg sm:leading-8">
                   {excerpt(post.content)}
                 </p>
               )}
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-4">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] text-white text-xl font-bold shadow-lg">
-                    {(post.authorName || "S").charAt(0).toUpperCase()}
-                  </div>
+                  {post.authorAvatar ? (
+                    <EditorialImage fileId={post.authorAvatar} alt="" className="h-12 w-12 rounded-full" />
+                  ) : (
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[var(--gold)] editorial-title text-xl text-[var(--burgundy)]">
+                      {(post.authorName || "S").charAt(0).toUpperCase()}
+                    </div>
+                  )}
                   <div>
-                    <p className="font-semibold text-slate-900">
-                      {post.authorName || "Scriptora"}
+                    <p className="text-sm font-semibold text-[var(--ink)]">
+                      {post.authorName || "Scriptora writer"}
                     </p>
-                    <p className="text-sm text-slate-500">
-                      {new Date(post.$createdAt).toLocaleDateString("en-US", {
+                    <p className="text-xs text-[var(--ink-muted)]">
+                      {post.$createdAt && new Date(post.$createdAt).toLocaleDateString(undefined, {
                         month: "long",
                         year: "numeric",
                         day: "numeric",
@@ -416,25 +398,25 @@ const Post = () => {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-3">
-                  <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm">
-                    <Heart className="h-4 w-4 text-pink-500" /> {likes} Likes
+                  <span className="inline-flex items-center gap-2 border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--ink-muted)]">
+                    <Heart className="h-4 w-4 text-[var(--burgundy)]" /> {likes} Likes
                   </span>
-                  <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm">
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />{" "}
+                  <span className="inline-flex items-center gap-2 border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--ink-muted)]">
+                    <span className="h-2 w-2 rounded-full bg-[var(--gold)]" />{" "}
                     {calculateReadingTime(post.content)}
                   </span>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-4">
                 <button
                   onClick={handleLike}
-                  className={`inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition ${liked ? "bg-pink-600 text-white shadow-lg" : "bg-white text-slate-800 border border-slate-200 hover:bg-pink-50"}`}
+                  className={`inline-flex items-center gap-2 border px-4 py-2.5 text-xs font-semibold transition ${liked ? "border-[var(--burgundy)] bg-[var(--burgundy)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--burgundy)]"}`}
                 >
                   <Heart className="h-4 w-4" /> {liked ? "Liked" : "Like"}
                 </button>
                 <button
                   onClick={handleBookmark}
-                  className={`inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition ${bookmarked ? "bg-emerald-500 text-white shadow-lg" : "bg-white text-slate-800 border border-slate-200 hover:bg-slate-50"}`}
+                  className={`inline-flex items-center gap-2 border px-4 py-2.5 text-xs font-semibold transition ${bookmarked ? "border-[var(--burgundy)] bg-[var(--burgundy)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--burgundy)]"}`}
                 >
                   {bookmarked ? (
                     <BookmarkCheck className="h-4 w-4" />
@@ -445,7 +427,7 @@ const Post = () => {
                 </button>
                 <button
                   onClick={handleCopyLink}
-                  className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-700"
+                  className="inline-flex items-center gap-2 border border-[var(--burgundy)] bg-[var(--burgundy)] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[var(--burgundy-deep)]"
                 >
                   <Link2 className="h-4 w-4" />{" "}
                   {copied ? "Link Copied" : "Copy Link"}
@@ -454,32 +436,29 @@ const Post = () => {
             </div>
           </section>
           {actionError && (
-            <p className="mb-6 rounded-xl bg-red-50 p-4 text-sm text-red-700" role="alert">
+            <p className="mb-6 border-l-2 border-[var(--burgundy)] bg-[var(--surface)] p-4 text-sm text-[var(--burgundy)]" role="alert">
               {actionError}
             </p>
           )}
-         <section className="mb-10 overflow-hidden rounded-[36px] shadow-2xl bg-black">
-  <img
-    src={
-      post.featuredImage
-        ? appwriteService.getFilePreview(post.featuredImage).toString()
-        : "/placeholder.jpg"
-    }
-    alt={post.title}
-    loading="lazy"
-    className="w-full max-h-[450px] object-contain"
-  />
-</section>
+          <section className="mb-10 overflow-hidden">
+            <EditorialImage
+              fileId={post.featuredImage}
+              alt={post.title}
+              className="aspect-[16/9] max-h-[620px] sm:aspect-[2/1]"
+              imageClassName="object-cover"
+              loading="eager"
+            />
+          </section>
           <div className="lg:grid lg:grid-cols-[1.75fr_0.85fr] gap-10">
             <article className="space-y-10">
-              <div className="rounded-[32px] bg-white/95 border border-pink-100 shadow-xl p-6 sm:p-8">
+              <div className="rounded-sm border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-8">
                 <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
                   <div>
-                    <p className="text-sm uppercase tracking-[0.24em] text-pink-500 font-semibold">
-                      Featured article
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--burgundy)]">
+                      The story
                     </p>
-                    <h2 className="mt-3 text-3xl font-black text-slate-900">
-                      Read the story with a modern layout built for comfort.
+                    <h2 className="mt-3 editorial-title text-3xl font-semibold text-[var(--ink)]">
+                      A closer look
                     </h2>
                   </div>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -514,7 +493,7 @@ const Post = () => {
                 </div>
                 <div
                   ref={contentRef}
-                  className="prose prose-lg prose-slate max-w-none mt-10"
+                  className="prose prose-lg prose-slate mt-8 max-w-none"
                 >
                   {parse(DOMPurify.sanitize(post.content))}
                 </div>

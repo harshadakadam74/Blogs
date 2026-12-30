@@ -31,6 +31,7 @@ function publicUser(user) {
     name: user.name,
     email: user.email,
     avatar: user.avatar || null,
+    bio: user.bio || "",
     role: user.role || "user",
     $createdAt: user.createdAt?.toISOString?.() || null,
   };

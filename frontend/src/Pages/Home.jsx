@@ -1,600 +1,383 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight, Search } from "lucide-react";
 import appwriteService from "../services/api";
-import { Button, Container, PostCard } from "../Components";
-import { Link } from "react-router-dom";
-import {
-  FileText,
-  Users,
-  PenSquare,
-  Globe,
-  Sparkles,
-  ArrowRight
-} from "lucide-react";
+import { Container, PostCard } from "../Components";
+import EditorialImage from "../Components/EditorialImage";
+
+function cleanExcerpt(post, limit = 180) {
+  const text = post?.content?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() || "";
+  return text.length > limit ? `${text.slice(0, limit - 3)}...` : text;
+}
+
+function readingTime(post) {
+  const words = post?.content?.replace(/<[^>]+>/g, " ").trim().split(/\s+/).filter(Boolean).length || 0;
+  return `${Math.max(1, Math.ceil(words / 200))} min read`;
+}
+
+function rankWriters(posts) {
+  const authors = new Map();
+  posts.forEach((post) => {
+    if (!post.userId) return;
+    const author = authors.get(post.userId) || {
+      userId: post.userId,
+      authorName: post.authorName,
+      authorAvatar: post.authorAvatar,
+      publishedCount: 0,
+    };
+    author.publishedCount += 1;
+    authors.set(post.userId, author);
+  });
+  return [...authors.values()]
+    .sort((a, b) => b.publishedCount - a.publishedCount)
+    .slice(0, 5);
+}
 
 const Home = () => {
-  const scrollRef = useRef(null);
-
   const [posts, setPosts] = useState([]);
   const [featuredPosts, setFeaturedPosts] = useState([]);
-  const [activeStory, setActiveStory] = useState(0);
+  const [trendingPosts, setTrendingPosts] = useState([]);
+  const [popularWriters, setPopularWriters] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [newsletterEmail, setNewsletterEmail] = useState("");
+  const [newsletterMessage, setNewsletterMessage] = useState("");
+  const navigate = useNavigate();
 
   useEffect(() => {
     let active = true;
-    Promise.all([appwriteService.getPosts(), appwriteService.getFeaturedPosts()])
-      .then(([allPosts, featured]) => {
+    Promise.all([
+      appwriteService.getPosts({ limit: 50 }),
+      appwriteService.getFeaturedPosts(),
+      appwriteService.getPosts({ sort: "popular", limit: 12 }),
+      appwriteService.getPopularWriters().catch((writersError) => {
+        if (writersError.status === 404) return null;
+        throw writersError;
+      }),
+    ])
+      .then(([all, featured, popular, writers]) => {
         if (!active) return;
-        setPosts(allPosts?.documents ?? []);
-        setFeaturedPosts(featured?.documents ?? []);
+        setPosts(all?.documents || []);
+        setFeaturedPosts(featured?.documents || []);
+        setTrendingPosts(popular?.documents || []);
+        setPopularWriters(writers?.documents || rankWriters(all?.documents || []));
       })
-      .catch((error) => {
-        if (active) setLoadError(error.message || "Stories could not be loaded.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+      .catch((loadError) => active && setError(loadError.message))
+      .finally(() => active && setLoading(false));
+    return () => { active = false; };
   }, []);
 
-  const authorCount = new Set(posts.map((post) => post.userId).filter(Boolean)).size;
-  const categoryCount = new Set(posts.map((post) => post.category).filter(Boolean)).size;
+  const featured = featuredPosts[0] || posts[0];
+  const editorsPicks = (featuredPosts.length ? featuredPosts : posts).slice(0, 4);
+  const trending = trendingPosts;
+  const categories = [...new Map(posts.filter((post) => post.category).map((post) => [post.category, post])).values()].slice(0, 6);
+  const recommended = useMemo(() => {
+    const recentIds = new Set(posts.slice(0, 6).map((post) => post.$id));
+    return [...posts]
+      .filter((post) => post.$id !== featured?.$id && !recentIds.has(post.$id))
+      .sort((a, b) => (b.views || 0) - (a.views || 0))
+      .slice(0, 3);
+  }, [posts, featured?.$id]);
 
-  useEffect(() => {
-    if (!scrollRef.current || featuredPosts.length === 0) return;
-
-    const container = scrollRef.current;
-    const firstCard = container.children[0];
-
-    if (!firstCard) return;
-
-    const gap = 24;
-    const cardWidth = firstCard.getBoundingClientRect().width + gap;
-
-    const autoSlide = setInterval(() => {
-      const maxScroll = container.scrollWidth - container.clientWidth;
-
-      if (container.scrollLeft >= maxScroll - 10) {
-        container.scrollTo({
-          left: 0,
-          behavior: "smooth",
-        });
-      } else {
-        container.scrollBy({
-          left: cardWidth,
-          behavior: "smooth",
-        });
-      }
-    }, 4000);
-    return () => clearInterval(autoSlide);
-  }, [featuredPosts]);
-
-  if (loading || loadError || posts.length === 0) {
+  if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-pink-50 via-white to-purple-50 pt-24 px-4">
+      <main className="min-h-[70vh] bg-[var(--paper)] px-4 py-24">
         <Container>
-          <div className="flex justify-center">
-            <div
-              className="bg-white/90 backdrop-blur-md border border-gray-100 
-          rounded-3xl shadow-md p-8 sm:p-12 text-center 
-          max-w-xl w-full relative overflow-hidden"
-            >
-              {/* Glow effects */}
-              <div className="absolute -top-10 -left-10 w-40 h-40 bg-pink-300/20 blur-3xl rounded-full" />
-              <div className="absolute -bottom-10 -right-10 w-40 h-40 bg-purple-300/20 blur-3xl rounded-full" />
-
-              {/* Content */}
-              <div className="relative z-10">
-                <h1
-                  className="text-3xl sm:text-4xl font-bold mb-4 
-              bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF]
-              bg-clip-text text-transparent"
-                >
-                  {loading ? "Loading Scriptora stories" : loadError ? "Stories are unavailable" : "Welcome to Scriptora"}
-                </h1>
-
-                <p className="text-gray-600 text-sm sm:text-base leading-relaxed mb-8" role={loadError ? "alert" : undefined}>
-                  {loadError || (loading
-                    ? "Finding the latest stories..."
-                    : "Stories are public. Sign in to create and share your own.")}
-                </p>
-
-                {/* Instagram-style button */}
-                {!loading && !loadError && <Link to="/signup"><Button>Get Started</Button></Link>}
-                {loadError && <Link to="/all-posts"><Button>Try again</Button></Link>}
-              </div>
-            </div>
+          <div className="animate-pulse">
+            <div className="h-5 w-32 bg-[var(--surface-muted)]" />
+            <div className="mt-8 h-20 max-w-3xl bg-[var(--surface-muted)]" />
+            <div className="mt-10 h-[520px] bg-[var(--surface-muted)]" />
           </div>
         </Container>
-      </div>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="min-h-[60vh] bg-[var(--paper)] px-4 py-24 text-center">
+        <Container>
+          <h1 className="editorial-title text-5xl">Stories are temporarily unavailable</h1>
+          <p className="mt-4 text-[var(--ink-muted)]" role="alert">{error}</p>
+        </Container>
+      </main>
     );
   }
 
   return (
-    <div className="bg-gray-50 min-h-screen">
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-white pt-20 pb-24">
-        {/* Instagram Glow */}
-        <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[700px] h-[700px] rounded-full bg-gradient-to-r from-pink-400/20 via-purple-400/20 to-orange-400/20 blur-3xl"></div>
-
+    <main className="overflow-hidden bg-[var(--paper)]">
+      <section className="px-4 pb-9 pt-8 sm:pb-12 sm:pt-10 lg:pb-16">
         <Container>
-          <div className="relative z-10 grid lg:grid-cols-[1.2fr_0.9fr] gap-8 items-center">
-            {/* Left */}
-            <div>
-              <span
-                className="
-            inline-flex items-center gap-2
-            px-4 py-2
-            rounded-full
-            bg-gradient-to-r
-            from-pink-100
-            via-purple-100
-            to-orange-100
-            text-[#DD2A7B]
-            font-semibold
-            text-sm
-          "
-              >
-                ✨ Scriptora Community
-              </span>
-
-              <h1 className="mt-8 text-5xl lg:text-7xl font-black leading-tight text-gray-900">
-                Tell Stories
-                <span className="block bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] bg-clip-text text-transparent">
-                  That Inspire.
-                </span>
+          <div className="grid items-center gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-12">
+            <div className="py-2 lg:py-8">
+              <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[var(--burgundy)] sm:text-[11px]">
+                Independent voices / thoughtful ideas
+              </p>
+              <h1 className="mt-5 max-w-2xl editorial-title text-[clamp(3.5rem,7.6vw,7.25rem)] font-semibold leading-[0.83] tracking-[-0.035em]">
+                Stories Worth <em className="block pt-2 font-normal text-[var(--burgundy)]">Your Time.</em>
               </h1>
-
-              <p className="mt-6 text-lg text-gray-600 max-w-xl">
-                Discover stories, tutorials, ideas, and insights shared by Scriptora writers.
+              <p className="mt-6 max-w-md text-sm leading-6 text-[var(--ink-muted)] sm:text-base sm:leading-7">
+                A journal of thoughtful ideas, original perspectives and stories that stay with you.
               </p>
-
-              <div className="mt-10 flex flex-wrap gap-4">
-                <Link to="/all-posts">
-                  <button
-                    className="
-                px-8 py-4
-                rounded-full
-                bg-gradient-to-r
-                from-[#F58529]
-                via-[#DD2A7B]
-                to-[#8134AF]
-                text-white
-                font-semibold
-                shadow-xl
-                hover:scale-105
-                transition
-              "
-                  >
-                    Explore Posts
-                  </button>
+              <div className="mt-7 flex flex-wrap items-center gap-5">
+                <Link to="/all-posts" className="inline-flex items-center gap-2 bg-[var(--burgundy)] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[var(--burgundy-deep)]">
+                  Discover stories <ArrowRight size={15} />
                 </Link>
-
-                <Link to="/add-post">
-                  <button
-                    className="
-                px-8 py-4
-                rounded-full
-                bg-white
-                border
-                border-gray-200
-                shadow-md
-                hover:bg-gray-50
-                transition
-              "
-                  >
-                    Write Story
-                  </button>
-                </Link>
-              </div>
-            </div>
-
-            {/* Right */}
-            <div className="relative hidden lg:flex justify-center">
-              {(() => {
-                const heroPost = featuredPosts[0] || posts[0];
-                return (
-                  <Link
-                    to={`/post/${heroPost.$id}`}
-                    className="w-[340px] overflow-hidden rounded-[35px] border border-gray-100 bg-white shadow-2xl"
-                  >
-                    <img
-                      src={appwriteService.getFilePreview(heroPost.featuredImage)}
-                      alt={heroPost.title}
-                      className="h-72 w-full object-cover"
-                    />
-                    <div className="p-5">
-                      <p className="text-sm text-gray-500">{heroPost.authorName || "Scriptora author"}</p>
-                      <h3 className="mt-2 line-clamp-2 text-xl font-bold">{heroPost.title}</h3>
-                      {heroPost.category && <p className="mt-2 text-sm text-pink-700">{heroPost.category}</p>}
-                    </div>
-                  </Link>
-                );
-              })()}
-            </div>
-          </div>
-        </Container>
-      </section>
-
-      {/* Stats */}
-      <section className="py-16 bg-gradient-to-b from-white to-pink-50">
-        <Container>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-            {/* Posts */}
-            <div
-              className="
-          group
-          bg-white/80
-          backdrop-blur-md
-          rounded-3xl
-          border border-pink-100
-          shadow-md
-          hover:shadow-xl
-          hover:-translate-y-2
-          transition-all
-          duration-300
-          p-6
-          text-center
-        "
-            >
-              <div className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center bg-gradient-to-r from-pink-500 to-orange-500 text-white mb-4">
-                <FileText size={26} />
-              </div>
-
-              <h2 className="text-4xl font-black text-gray-900">
-                {posts.length}
-              </h2>
-
-              <p className="text-gray-500 mt-1">Published Posts</p>
-            </div>
-
-            {/* Readers */}
-            <div
-              className="
-          group
-          bg-white/80
-          backdrop-blur-md
-          rounded-3xl
-          border border-pink-100
-          shadow-md
-          hover:shadow-xl
-          hover:-translate-y-2
-          transition-all
-          duration-300
-          p-6
-          text-center
-        "
-            >
-              <div className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center bg-gradient-to-r from-sky-500 to-blue-600 text-white mb-4">
-                <Users size={26} />
-              </div>
-
-              <h2 className="text-4xl font-black text-gray-900">{featuredPosts.length}</h2>
-
-              <p className="text-gray-500 mt-1">Featured Stories</p>
-            </div>
-
-            {/* Writers */}
-            <div
-              className="
-          group
-          bg-white/80
-          backdrop-blur-md
-          rounded-3xl
-          border border-pink-100
-          shadow-md
-          hover:shadow-xl
-          hover:-translate-y-2
-          transition-all
-          duration-300
-          p-6
-          text-center
-        "
-            >
-              <div className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center bg-gradient-to-r from-orange-500 to-pink-500 text-white mb-4">
-                <PenSquare size={26} />
-              </div>
-
-              <h2 className="text-4xl font-black text-gray-900">{authorCount}</h2>
-
-              <p className="text-gray-500 mt-1">Published Authors</p>
-            </div>
-
-            {/* Community */}
-            <div
-              className="
-          group
-          bg-white/80
-          backdrop-blur-md
-          rounded-3xl
-          border border-pink-100
-          shadow-md
-          hover:shadow-xl
-          hover:-translate-y-2
-          transition-all
-          duration-300
-          p-6
-          text-center
-        "
-            >
-              <div className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white mb-4">
-                <Globe size={26} />
-              </div>
-
-              <h2 className="text-4xl font-black text-gray-900">{categoryCount}</h2>
-
-              <p className="text-gray-500 mt-1">Topics</p>
-            </div>
-          </div>
-        </Container>
-      </section>
-
-      {/* Featured Section */}
-      <section className="py-12">
-        <Container>
-          <div
-            className="
-        relative
-        overflow-hidden
-        rounded-[32px]
-        bg-gradient-to-r
-        from-[#F58529]
-        via-[#DD2A7B]
-        to-[#8134AF]
-        p-8
-        md:p-12
-        text-white
-        shadow-2xl
-      "
-          >
-            {/* Background Glow */}
-            <div className="absolute -top-16 -left-16 w-60 h-60 bg-white/10 rounded-full blur-3xl"></div>
-            <div className="absolute -bottom-20 -right-20 w-72 h-72 bg-yellow-300/10 rounded-full blur-3xl"></div>
-
-            <div className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-8">
-              {/* Left */}
-              <div className="max-w-2xl">
-                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-sm font-semibold">
-                  <Sparkles size={16} />
-                  Featured Collection
-                </div>
-
-                <h2 className="mt-6 text-4xl md:text-5xl font-black leading-tight">
-                  Discover
-                  <span className="block text-yellow-300">
-                    Trending Stories
-                  </span>
-                </h2>
-
-                <p className="mt-5 text-white/90 text-lg leading-relaxed">
-                  Explore the most popular blogs, programming tutorials, AI
-                  insights, educational articles, and inspiring stories shared
-                  by the Scriptora community.
-                </p>
-              </div>
-
-              {/* Right */}
-              <div className="flex flex-col items-center gap-5">
-                <div className="bg-white/15 backdrop-blur-lg border border-white/20 rounded-3xl px-8 py-6 text-center">
-                  <h3 className="text-5xl font-black">
-                    {featuredPosts.length}
-                  </h3>
-
-                  <p className="text-white/80 mt-2">Featured Posts</p>
-                </div>
-
-                <Link to="/all-posts">
-                  <button
-                    className="
-              flex items-center gap-2
-              bg-white
-              text-[#DD2A7B]
-              px-6 py-3
-              rounded-full
-              font-semibold
-              hover:scale-105
-              transition-all
-            "
-                  >
-                    Explore Now
-                    <ArrowRight size={18} />
-                  </button>
-                </Link>
-              </div>
-            </div>
-          </div>
-        </Container>
-      </section>
-
-      {featuredPosts.length > 0 && (
-        <section className="py-20 bg-gradient-to-b from-pink-50 via-white to-pink-50">
-          <Container>
-            {/* Header */}
-            <div className="text-center mb-10">
-              <span className="px-4 py-2 rounded-full bg-gradient-to-r from-pink-100 via-purple-100 to-orange-100 text-[#DD2A7B] font-semibold">
-                ⭐ Featured Stories
-              </span>
-
-              <h2 className="mt-5 text-5xl font-black">
-                Discover Amazing Stories
-              </h2>
-
-              <p className="mt-3 text-gray-500">
-                Tap a story to explore featured articles.
-              </p>
-            </div>
-
-            {/* Story Avatars */}
-            <div className="flex overflow-x-auto gap-6 justify-center pb-8 custom-scrollbar">
-              {featuredPosts.map((post, index) => (
-                <button
-                  key={post.$id}
-                  onClick={() => setActiveStory(index)}
-                  className="flex flex-col items-center mt-2 flex-shrink-0"
+                <form
+                  className="flex min-w-[190px] flex-1 items-center border-b border-[var(--border)] pb-2 sm:max-w-[260px]"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (search.trim()) navigate(`/all-posts?search=${encodeURIComponent(search.trim())}`);
+                  }}
                 >
-                  <div
-                    className={`p-1 rounded-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF]
-                   ${activeStory === index ? "scale-110" : ""}`}
-                  >
-                    <div className="bg-white p-1 rounded-full ">
-                      <img
-                        src={appwriteService.getFilePreview(post.featuredImage)}
-                        className="w-20 h-20 rounded-full object-cover"
-                      />
+                  <Search size={16} className="mr-2 shrink-0 text-[var(--ink-muted)]" />
+                  <input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)]"
+                    placeholder="Search the journal"
+                    aria-label="Search stories"
+                  />
+                </form>
+              </div>
+            </div>
+
+            {featured ? (
+              <article className="min-w-0">
+                <Link to={`/post/${featured.$id}`} className="group block">
+                  <div className="relative">
+                    <EditorialImage
+                      fileId={featured.featuredImage}
+                      className="aspect-[4/3] sm:aspect-[16/10]"
+                      imageClassName="transition-transform duration-700 group-hover:scale-[1.025]"
+                      loading="eager"
+                    />
+                    <span className="absolute left-4 top-4 bg-[var(--surface)]/95 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-[var(--burgundy)] sm:left-5 sm:top-5">
+                      Featured story
+                    </span>
+                  </div>
+                  <div className="grid gap-4 border-b border-[var(--border)] pb-5 pt-5 sm:grid-cols-[1fr_auto] sm:items-end">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--burgundy)]">
+                        {featured.category || "From the journal"}
+                      </p>
+                      <h2 className="mt-2 editorial-title text-3xl font-semibold leading-[0.98] sm:text-4xl">
+                        {featured.title}
+                      </h2>
+                      {cleanExcerpt(featured, 140) && (
+                        <p className="mt-3 max-w-xl text-xs leading-5 text-[var(--ink-muted)] sm:text-sm sm:leading-6">
+                          {cleanExcerpt(featured, 140)}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 sm:justify-end">
+                      {featured.authorAvatar ? (
+                        <EditorialImage fileId={featured.authorAvatar} className="h-9 w-9 shrink-0 rounded-full" />
+                      ) : (
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--gold)] editorial-title text-lg text-[var(--burgundy)]">
+                          {featured.authorName?.charAt(0)?.toUpperCase() || "S"}
+                        </span>
+                      )}
+                      <div className="text-[10px] leading-5 text-[var(--ink-muted)]">
+                        <p className="font-semibold text-[var(--ink)]">{featured.authorName || "Scriptora writer"}</p>
+                        <p>
+                          {featured.$createdAt && `${new Date(featured.$createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} · `}
+                          {readingTime(featured)}
+                        </p>
+                      </div>
                     </div>
                   </div>
-
-                  <span className="mt-2 text-sm font-medium w-20 truncate">
-                    {post.title}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            {/* Active Story */}
-            <div
-              className="
-      max-w-5xl
-      mx-auto
-      rounded-[35px]
-      overflow-hidden
-      bg-white
-      shadow-2xl
-      grid
-      lg:grid-cols-2
-      "
-            >
-              <img
-                src={appwriteService.getFilePreview(
-                  featuredPosts[activeStory].featuredImage,
-                )}
-                className="h-full w-full object-cover"
-              />
-
-              <div className="p-10 flex flex-col justify-center">
-                <span className="text-pink-500 font-semibold">
-                  FEATURED ARTICLE
-                </span>
-
-                <h3 className="text-4xl font-black mt-3">
-                  {featuredPosts[activeStory].title}
-                </h3>
-
-                <p className="text-gray-500 mt-5">
-                  {featuredPosts[activeStory].content
-                    ?.replace(/<[^>]+>/g, " ")
-                    .replace(/\s+/g, " ")
-                    .trim()
-                    .slice(0, 180)}
-                </p>
-
-                <Link
-                  to={`/post/${featuredPosts[activeStory].$id}`}
-                  className="
-          mt-8
-          w-fit
-          px-8
-          py-3
-          rounded-full
-          bg-gradient-to-r
-          from-[#F58529]
-          via-[#DD2A7B]
-          to-[#8134AF]
-          text-white
-          font-semibold
-          "
-                >
-                
-                  Read Story →
                 </Link>
+              </article>
+            ) : (
+              <div className="grid aspect-[4/3] place-items-center border border-dashed border-[var(--border)] bg-[var(--surface)] p-8 text-center sm:aspect-[16/10]">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--burgundy)]">The journal is open</p>
+                  <h2 className="mt-3 editorial-title text-3xl">Be the first to share a story.</h2>
+                  <Link to="/add-post" className="mt-4 inline-flex border-b border-[var(--ink)] pb-1 text-xs font-bold uppercase tracking-[0.12em]">Write your story</Link>
+                </div>
               </div>
+            )}
+          </div>
+        </Container>
+      </section>
+
+      {editorsPicks.length > 0 && (
+        <section className="px-4 py-10 md:py-14">
+          <Container>
+            <div className="mb-9 flex items-end justify-between border-b border-[var(--ink)] pb-4">
+              <h2 className="editorial-title text-5xl sm:text-6xl">Editor&apos;s Picks</h2>
+              <Link to="/all-posts" className="hidden text-xs font-bold uppercase tracking-[0.14em] sm:inline">View all</Link>
+            </div>
+            <div className="grid gap-8 md:grid-cols-3">
+              {editorsPicks.map((post, index) => (
+                <div key={post.$id} className={index === 1 ? "md:mt-16" : ""}>
+                  <PostCard {...post} featured />
+                </div>
+              ))}
             </div>
           </Container>
         </section>
       )}
 
-      {/* Latest Posts */}
-      <section className="py-20 bg-gradient-to-b from-white via-pink-50/30 to-white">
-        <Container>
-          {/* Header */}
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8 mb-12">
-            <div>
-              <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-pink-100 via-purple-100 to-orange-100 text-[#DD2A7B] text-sm font-semibold">
-                Latest Collection
-              </span>
-
-              <h2 className="mt-4 text-4xl md:text-5xl font-black text-gray-900">
-                Fresh Stories
-              </h2>
-
-              <p className="mt-3 text-gray-500 max-w-xl">
-                Programming, AI, Education and inspiring articles published by
-                our creators.
-              </p>
+      {trending.length > 0 && (
+        <section className="border-y border-[var(--border)] px-4 py-10 md:py-14">
+          <Container>
+            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--burgundy)]">Most read</p>
+            <div className="flex items-end justify-between gap-4">
+              <h2 className="mt-3 editorial-title text-5xl sm:text-6xl">Trending Stories</h2>
+              <Link to="/all-posts?sort=trending" className="shrink-0 border-b border-[var(--ink)] pb-2 text-[10px] font-bold uppercase tracking-[0.14em] sm:text-xs">View all</Link>
             </div>
+            <div className="mt-8 grid auto-rows-[180px] grid-cols-1 gap-4 sm:grid-cols-2 lg:auto-rows-[190px] lg:grid-cols-4 lg:gap-5">
+              {trending.map((post, index) => (
+                <Link
+                  key={post.$id}
+                  to={`/post/${post.$id}`}
+                  className={`group relative min-w-0 overflow-hidden bg-[var(--surface-muted)] ${index === 0 ? "sm:col-span-2 lg:row-span-2" : index === 3 || index === 6 ? "lg:row-span-2" : ""}`}
+                >
+                  <EditorialImage
+                    fileId={post.featuredImage}
+                    className="h-full min-h-[220px] transition-transform duration-700 group-hover:scale-[1.025] lg:min-h-0"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/5" />
+                  <div className="absolute inset-x-0 bottom-0 p-4 text-white sm:p-5">
+                    <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/80">{post.category || "Story"} <span className="px-1.5">·</span> {readingTime(post)}</p>
+                    <h3 className={`mt-2 editorial-title font-semibold leading-[0.98] ${index === 0 ? "text-3xl sm:text-4xl lg:text-5xl" : "text-2xl sm:text-3xl"}`}>{post.title}</h3>
+                    {index === 0 && <p className="mt-2 text-xs text-white/75">{post.authorName || "Scriptora writer"}</p>}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
 
-            <div className="flex items-center gap-6">
-              <div className="text-center">
-                <h3 className="text-4xl font-black text-[#DD2A7B]">
-                  {posts.length}
-                </h3>
-                <p className="text-gray-500 text-sm">Articles</p>
+      {posts.length > 0 && (
+        <section className="px-4 py-10 md:py-14">
+          <Container>
+            <div className="mb-10 flex items-end justify-between">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--burgundy)]">The latest</p>
+                <h2 className="mt-3 editorial-title text-5xl sm:text-6xl">Fresh from the Journal</h2>
               </div>
+              <Link to="/all-posts" className="hidden border-b border-[var(--ink)] pb-2 text-xs font-bold uppercase tracking-[0.14em] sm:block">Explore all</Link>
             </div>
-          </div>
-          {/* Grid */}
+            <div className="grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+              {posts.slice(0, 6).map((post, index) => (
+                <div key={post.$id} className={index === 0 ? "sm:col-span-2 lg:col-span-2" : ""}>
+                  <PostCard {...post} imageLayout={index === 0 ? "landscape" : "standard"} />
+                </div>
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
 
-          <div className="grid gap-8 sm:grid-cols-2 xl:grid-cols-3">
-            {posts.map((post) => (
-              <div
-                key={post.$id}
-                className="
-            group
-            rounded-[28px]
-            bg-white
-            border
-            border-pink-100
-            overflow-hidden
-            shadow-sm
-            hover:shadow-2xl
-            hover:-translate-y-2
-            transition-all
-            duration-300
-          "
+      {categories.length > 0 && (
+        <section className="border-y border-[var(--border)] px-4 py-10 md:py-14">
+          <Container>
+            <h2 className="editorial-title text-5xl sm:text-6xl">Explore Categories</h2>
+            <div className="mt-9 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+              {categories.map((post) => (
+                <Link key={post.category} to={`/all-posts?category=${encodeURIComponent(post.category)}`} className="group border border-[var(--border)] bg-[var(--surface)] p-5 transition-colors hover:border-[var(--burgundy)]">
+                  <EditorialImage fileId={post.featuredImage} className="aspect-[4/3]" imageClassName="grayscale-[15%] transition-all group-hover:grayscale-0" />
+                  <h3 className="mt-4 editorial-title text-2xl">{post.category}</h3>
+                  <p className="mt-1 text-[10px] uppercase tracking-[0.16em] text-[var(--ink-muted)]">Explore stories</p>
+                </Link>
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {popularWriters.length > 0 && (
+        <section className="px-4 py-10 md:py-14">
+          <Container>
+            <h2 className="editorial-title text-5xl sm:text-6xl">Popular Writers</h2>
+            <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              {popularWriters.map((writer) => (
+                <div key={writer.userId} className="border-t border-[var(--border)] pt-5">
+                  {writer.authorAvatar ? (
+                    <EditorialImage fileId={writer.authorAvatar} className="h-20 w-20 rounded-full" />
+                  ) : (
+                    <div className="grid h-20 w-20 place-items-center rounded-full bg-[var(--surface-muted)] editorial-title text-3xl text-[var(--burgundy)]">
+                      {writer.authorName?.charAt(0)?.toUpperCase() || "S"}
+                    </div>
+                  )}
+                  <h3 className="mt-4 editorial-title text-2xl">{writer.authorName || "Scriptora writer"}</h3>
+                  <p className="mt-1 text-xs text-[var(--ink-muted)]">{writer.publishedCount} {writer.publishedCount === 1 ? "published story" : "published stories"}</p>
+                </div>
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {recommended.length > 0 && (
+        <section className="border-y border-[var(--border)] px-4 py-10 md:py-14">
+          <Container>
+            <div className="mb-8 flex items-end justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--burgundy)]">A few more for you</p>
+                <h2 className="mt-3 editorial-title text-5xl sm:text-6xl">Recommended Stories</h2>
+              </div>
+              <Link to="/all-posts?sort=popular" className="shrink-0 border-b border-[var(--ink)] pb-2 text-[10px] font-bold uppercase tracking-[0.14em] sm:text-xs">More to read</Link>
+            </div>
+            <div className="grid gap-8 md:grid-cols-3">
+              {recommended.map((post, index) => (
+                <div key={post.$id} className={index === 1 ? "md:mt-10" : ""}>
+                  <PostCard {...post} />
+                </div>
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {posts.length === 0 && (
+        <section className="px-4 py-12">
+          <Container>
+            <div className="border-y border-[var(--border)] bg-[var(--surface)] px-6 py-12 text-center">
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[var(--burgundy)]">A new journal begins</p>
+              <h2 className="mt-3 editorial-title text-4xl sm:text-5xl">Be the first to share a story.</h2>
+              <Link to="/add-post" className="mt-6 inline-flex items-center gap-2 bg-[var(--burgundy)] px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-white">
+                Write a story <ArrowRight size={15} />
+              </Link>
+            </div>
+          </Container>
+        </section>
+      )}
+
+      <section className="px-4 pb-12 pt-6">
+          <Container>
+            <div className="grid items-center gap-8 bg-[var(--burgundy-deep)] px-7 py-10 text-[#F5EFE6] md:grid-cols-[1fr_420px] md:px-12 md:py-14">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--gold)]">The Scriptora Letter</p>
+                <h2 className="mt-3 max-w-xl editorial-title text-5xl leading-none">A thoughtful story, delivered occasionally.</h2>
+              </div>
+              <form
+                className="flex border-b border-[#F5EFE6]/50 pb-3"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  setNewsletterMessage("");
+                  try {
+                    await appwriteService.subscribeNewsletter(newsletterEmail);
+                    setNewsletterEmail("");
+                    setNewsletterMessage("Subscription confirmed.");
+                  } catch (subscribeError) {
+                    setNewsletterMessage(subscribeError.message || "Subscription could not be saved.");
+                  }
+                }}
               >
-                <PostCard {...post} />
-              </div>
-            ))}
-          </div>
-
-          {/* CTA */}
-
-          <div className="flex justify-center mt-16">
-            <Link
-              to="/all-posts"
-              className="
-          px-8
-          py-4
-          rounded-full
-          bg-gradient-to-r
-          from-[#F58529]
-          via-[#DD2A7B]
-          to-[#8134AF]
-          text-white
-          font-semibold
-          shadow-xl
-          hover:scale-105
-          transition-all
-        "
-            >
-              Explore All Posts →
-            </Link>
-          </div>
-        </Container>
-      </section>
-    </div>
+                <input type="email" required value={newsletterEmail} onChange={(event) => setNewsletterEmail(event.target.value)} className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-[#F5EFE6]/60" placeholder="Your email address" aria-label="Email address" />
+                <button type="submit" className="text-xs font-bold uppercase tracking-[0.15em]">Subscribe</button>
+              </form>
+              {newsletterMessage && <p className="mt-3 text-xs text-[#F5EFE6]" role="status">{newsletterMessage}</p>}
+            </div>
+          </Container>
+        </section>
+    </main>
   );
 };
 

@@ -103,6 +103,7 @@ function userView(user) {
     name: user.name,
     email: user.email,
     avatar: user.avatar || null,
+    bio: user.bio || "",
     role: user.role || "user",
     $createdAt: user.createdAt?.toISOString?.() || null,
   };
@@ -131,6 +132,26 @@ router.get("/posts/featured", async (_req, res) => {
     .limit(6)
     .toArray();
   return res.json(documentsResponse(documents, "post"));
+});
+
+router.get("/writers/popular", async (_req, res) => {
+  const writers = await posts().aggregate([
+    { $match: { status: "active", userId: { $exists: true, $ne: "" } } },
+    {
+      $group: {
+        _id: "$userId",
+        authorName: { $first: "$authorName" },
+        authorAvatar: { $first: "$authorAvatar" },
+        publishedCount: { $sum: 1 },
+      },
+    },
+    { $sort: { publishedCount: -1, authorName: 1 } },
+    { $limit: 5 },
+  ]).toArray();
+  return res.json({
+    documents: writers.map(({ _id, ...writer }) => ({ userId: _id, ...writer })),
+    total: writers.length,
+  });
 });
 
 router.get("/posts/by-user/:userId", requireAuth, async (req, res) => {
@@ -205,7 +226,7 @@ router.get("/posts/:id", optionalAuth, async (req, res) => {
 });
 
 router.post("/posts", requireAuth, async (req, res) => {
-  const { title, slug, content, featuredImage, status, category, type, featured } = req.body || {};
+  const { title, slug, content, featuredImage, status, category, type, featured, subtitle, tags, metaTitle, metaDescription } = req.body || {};
   if (
     typeof title !== "string" ||
     !title.trim() ||
@@ -228,7 +249,11 @@ router.post("/posts", requireAuth, async (req, res) => {
   if (
     (category !== undefined && (typeof category !== "string" || category.length > 60)) ||
     (type !== undefined && (typeof type !== "string" || type.length > 60)) ||
-    (featured !== undefined && typeof featured !== "boolean")
+    (featured !== undefined && typeof featured !== "boolean") ||
+    (subtitle !== undefined && (typeof subtitle !== "string" || subtitle.length > 240)) ||
+    (metaTitle !== undefined && (typeof metaTitle !== "string" || metaTitle.length > 160)) ||
+    (metaDescription !== undefined && (typeof metaDescription !== "string" || metaDescription.length > 320)) ||
+    (tags !== undefined && (!Array.isArray(tags) || tags.length > 12 || tags.some((tag) => typeof tag !== "string" || tag.length > 40)))
   ) {
     return res.status(400).json({ error: "Story metadata is invalid." });
   }
@@ -252,6 +277,10 @@ router.post("/posts", requireAuth, async (req, res) => {
     authorName: req.user.name,
     authorAvatar: req.user.avatar || null,
     featured: Boolean(featured),
+    subtitle: (subtitle || "").trim(),
+    tags: Array.isArray(tags) ? [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))] : [],
+    metaTitle: (metaTitle || "").trim(),
+    metaDescription: (metaDescription || "").trim(),
     createdAt: now,
     updatedAt: now,
   };
@@ -266,7 +295,7 @@ router.put("/posts/:id", requireAuth, async (req, res) => {
     return res.status(404).json({ error: "Story not found." });
   }
 
-  const fields = ["title", "content", "featuredImage", "status", "category", "type", "featured"];
+  const fields = ["title", "content", "featuredImage", "status", "category", "type", "featured", "subtitle", "tags", "metaTitle", "metaDescription"];
   const updates = Object.fromEntries(
     fields.filter((field) => req.body?.[field] !== undefined).map((field) => [field, req.body[field]]),
   );
@@ -299,6 +328,21 @@ router.put("/posts/:id", requireAuth, async (req, res) => {
   }
   if (updates.featured !== undefined && typeof updates.featured !== "boolean") {
     return res.status(400).json({ error: "Featured must be a boolean." });
+  }
+  if (updates.subtitle !== undefined && (typeof updates.subtitle !== "string" || updates.subtitle.length > 240)) {
+    return res.status(400).json({ error: "Subtitle is invalid." });
+  }
+  if (updates.tags !== undefined) {
+    if (!Array.isArray(updates.tags) || updates.tags.length > 12 || updates.tags.some((tag) => typeof tag !== "string" || tag.length > 40)) {
+      return res.status(400).json({ error: "Tags are invalid." });
+    }
+    updates.tags = [...new Set(updates.tags.map((tag) => tag.trim()).filter(Boolean))];
+  }
+  if (updates.metaTitle !== undefined && (typeof updates.metaTitle !== "string" || updates.metaTitle.length > 160)) {
+    return res.status(400).json({ error: "SEO title is invalid." });
+  }
+  if (updates.metaDescription !== undefined && (typeof updates.metaDescription !== "string" || updates.metaDescription.length > 320)) {
+    return res.status(400).json({ error: "Meta description is invalid." });
   }
   if (updates.featuredImage !== undefined && updates.featuredImage !== null && typeof updates.featuredImage !== "string") {
     return res.status(400).json({ error: "Featured image is invalid." });
@@ -343,6 +387,12 @@ router.delete("/posts/:id", requireAuth, async (req, res) => {
 
 router.patch("/users/me", requireAuth, async (req, res) => {
   const updates = {};
+  if (req.body?.bio !== undefined) {
+    if (typeof req.body.bio !== "string" || req.body.bio.trim().length > 500) {
+      return res.status(400).json({ error: "Bio must be 500 characters or fewer." });
+    }
+    updates.bio = req.body.bio.trim();
+  }
   if (req.body?.name !== undefined) {
     if (typeof req.body.name !== "string") {
       return res.status(400).json({ error: "Name must be between 1 and 80 characters." });
@@ -596,6 +646,19 @@ router.delete("/follows/:id", requireAuth, async (req, res) => {
   });
   if (!result.deletedCount) return res.status(404).json({ error: "Follow not found." });
   return res.json({ success: true });
+});
+
+router.post("/newsletter", async (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: "Enter a valid email address." });
+  }
+  await getDatabase().collection("newsletterSubscriptions").updateOne(
+    { email },
+    { $setOnInsert: { email, subscribedAt: new Date(), active: true } },
+    { upsert: true },
+  );
+  return res.status(201).json({ success: true });
 });
 
 router.get("/notifications", requireAuth, async (req, res) => {

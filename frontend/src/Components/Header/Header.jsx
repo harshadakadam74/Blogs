@@ -1,427 +1,79 @@
-import { useState } from "react";
-import { Container, Logo } from "../index";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { Plus, Settings } from "lucide-react";
+import { Menu, Moon, Plus, Search, Sun, X } from "lucide-react";
+import { Container, Logo } from "../index";
 
 function Header() {
   const authStatus = useSelector((state) => state.auth.status);
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    window.localStorage.setItem("scriptora-theme", dark ? "dark" : "light");
+  }, [dark]);
+
+  const closeAndNavigate = (path) => {
+    setMenuOpen(false);
+    navigate(path);
+  };
 
   return (
-    <header
-      className="
-  sticky
-  top-0
-  z-50
-  backdrop-blur-xl
-  bg-white/80
-  border-b
-  border-[#EFE7DF]
-  shadow-sm
-"
-    >
+    <header className="sticky top-0 z-50 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--paper)_92%,transparent)] backdrop-blur-xl">
       <Container>
-        <nav className="grid grid-cols-3 items-center h-20">
-          {/* LEFT - Logo */}
-          <div className="justify-self-start">
-            <Link to="/" className="flex items-center gap-3 group sm:mr-34">
-             
-               <Logo/>
-              </Link>
-           
+        <nav className="flex h-20 items-center justify-between" aria-label="Primary navigation">
+          <Link to="/" aria-label="Scriptora home"><Logo /></Link>
+          <div className="hidden items-center gap-7 lg:flex">
+            <Link className="nav-link" to="/all-posts">Discover</Link>
+            <Link className="nav-link" to="/all-posts?sort=trending">Trending</Link>
+            <Link className="nav-link" to="/all-posts?sort=latest">Stories</Link>
+            {authStatus && <Link className="nav-link" to="/ai-studio">AI Studio</Link>}
           </div>
-
-          {/* CENTER - Navigation */}
-          <div className="hidden lg:flex items-center justify-center gap-2">
-            <button
-              onClick={() => navigate("/")}
-              className="
-px-5
-py-2
-rounded-full
-text-gray-700
-font-semibold
-hover:bg-gray-100
-transition
-"
-            >
-              Home
+          <div className="hidden items-center gap-3 lg:flex">
+            <button type="button" onClick={() => closeAndNavigate("/all-posts")} className="grid h-10 w-10 place-items-center text-[var(--ink)]" aria-label="Search stories">
+              <Search size={18} />
             </button>
-
-            {authStatus && (
-              <button
-                onClick={() => navigate("/all-posts")}
-                className="
-px-5
-py-2
-rounded-full
-text-gray-700
-font-semibold
-hover:bg-gray-100
-transition
-"
-              >
-                All Posts
-              </button>
-            )}
-          </div>
-
-          <div className="hidden lg:flex items-center justify-self-end gap-3">
-            {authStatus && (
+            <button type="button" onClick={() => setDark((value) => !value)} className="grid h-10 w-10 place-items-center border-l border-[var(--border)] pl-3" aria-label={dark ? "Use light theme" : "Use dark theme"}>
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+            {authStatus ? (
               <>
-                <button
-                  onClick={() => navigate("/ai-studio")}
-                  className="
-    px-5
-    py-2
-    rounded-full
-    text-gray-700
-    font-semibold
-    hover:bg-gray-100
-    transition
-  "
-                >
-                  AI Studio
-                </button>
-
-                <button
-                  onClick={() => navigate("/add-post")}
-                  className="
-    flex items-center gap-2
-    px-5
-    py-2.5
-    rounded-full
-    text-white
-    font-semibold
-    bg-linear-to-r
-    from-[#F58529]
-    via-[#DD2A7B]
-    to-[#8134AF]
-    shadow-md
-    hover:scale-105
-    transition-all
-  "
-                >
-                  <Plus size={18} />
-                  Add Post
-                </button>
-
-                <Link
-                  to="/settings"
-                  className="
-    w-11
-    h-11
-    rounded-full
-    bg-gray-100
-    hover:bg-gray-200
-    flex
-    items-center
-    justify-center
-    transition
-  "
-                >
-                  <Settings size={20} className="text-gray-700" />
+                <Link to="/settings" className="px-3 text-sm font-semibold">Profile</Link>
+                <Link to="/add-post" className="inline-flex h-11 items-center gap-2 bg-[var(--burgundy)] px-5 text-xs font-bold uppercase tracking-[0.12em] text-white">
+                  <Plus size={16} /> Write
                 </Link>
               </>
-            )}
-
-            {!authStatus && (
+            ) : (
               <>
-                <button
-                  onClick={() => navigate("/login")}
-                  className="
-    px-5
-    py-2.5
-    rounded-full
-    border
-    border-gray-300
-    hover:bg-gray-100
-    font-medium
-    transition
-  "
-                >
-                  Login
-                </button>
-
-                <button
-                  onClick={() => navigate("/signup")}
-                  className="
-    px-5
-    py-2.5
-    rounded-full
-    text-white
-    font-semibold
-    bg-linear-to-r
-    from-[#F58529]
-    via-[#DD2A7B]
-    to-[#8134AF]
-    shadow-md
-    hover:scale-105
-    transition-all
-  "
-                >
-                  Sign Up
-                </button>
+                <Link to="/login" className="px-3 text-sm font-semibold">Log in</Link>
+                <Link to="/signup" className="inline-flex h-11 items-center bg-[var(--burgundy)] px-5 text-xs font-bold uppercase tracking-[0.12em] text-white">Join</Link>
               </>
             )}
           </div>
-
-          {/* Mobile Menu Button */}
-          <button
-            onClick={() => setMenuOpen(!menuOpen)}
-            className="
-    lg:hidden
-    w-11
-    h-11
-    flex
-    items-center
-    justify-center
-    rounded-full
-
-    bg-linear-to-r
-    from-[#F58529]
-    via-[#DD2A7B]
-    to-[#8134AF]
-
-    text-white
-    shadow-lg
-
-    hover:scale-105
-    active:scale-95
-
-    transition-all
-    duration-300
-  "
-            aria-label="Toggle menu"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="w-6 h-6"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2.5}
-                d={
-                  menuOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"
-                }
-              />
-            </svg>
+          <button type="button" onClick={() => setMenuOpen((value) => !value)} className="grid h-11 w-11 place-items-center lg:hidden" aria-expanded={menuOpen} aria-label="Toggle navigation">
+            {menuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
         </nav>
-
-        {/* MOBILE MENU */}
         {menuOpen && (
-          <div
-            className="
-      lg:hidden
-      py-4
-      w-full
-      border-t
-      border-[#F3E7E2]
-      bg-[#FFF8F6]
-      shadow-xl
-      rounded-b-3xl
-    "
-          >
-            <ul className="flex flex-col gap-3 px-4">
-              <li>
-                <button
-                  onClick={() => {
-                    navigate("/");
-                    setMenuOpen(false);
-                  }}
-                  className="
-            w-full
-            text-center
-            px-6
-            py-4
-            rounded-2xl
-            bg-white
-            border
-            border-[#F3E7E2]
-            text-[#2B2B2B]
-            shadow-sm
-            hover:bg-[#FDF1EC]
-            hover:text-[#DD2A7B]
-            transition
-          "
-                >
-                  Home
+          <div className="border-t border-[var(--border)] pb-5 pt-3 lg:hidden">
+            <div className="grid gap-1">
+              {[
+                ["Discover", "/all-posts"],
+                ["Trending", "/all-posts?sort=trending"],
+                ["Stories", "/all-posts?sort=latest"],
+                ...(authStatus ? [["AI Studio", "/ai-studio"], ["Write", "/add-post"], ["Profile", "/settings"]] : [["Log in", "/login"], ["Join", "/signup"]]),
+              ].map(([label, path]) => (
+                <button key={path} type="button" onClick={() => closeAndNavigate(path)} className="border-b border-[var(--border)] py-4 text-left font-serif text-xl">
+                  {label}
                 </button>
-              </li>
-
-              {authStatus && (
-                <>
-                  <li>
-                    <button
-                      onClick={() => {
-                        navigate("/all-posts");
-                        setMenuOpen(false);
-                      }}
-                      className="
-                w-full
-                text-center
-                px-6
-                py-4
-                rounded-2xl
-                bg-white
-                border
-                border-[#F3E7E2]
-                text-[#2B2B2B]
-                shadow-sm
-                hover:bg-[#FDF1EC]
-                hover:text-[#DD2A7B]
-                transition
-              "
-                    >
-                      All Posts
-                    </button>
-                  </li>
-
-                  <li>
-                    <button
-                      onClick={() => {
-                        navigate("/settings");
-                        setMenuOpen(false);
-                      }}
-                      className="
-                w-full
-                text-center
-                px-6
-                py-4
-                rounded-2xl
-                bg-white
-                border
-                border-[#F3E7E2]
-                text-[#2B2B2B]
-                shadow-sm
-                hover:bg-[#FDF1EC]
-                hover:text-[#DD2A7B]
-                transition
-              "
-                    >
-                      Settings
-                    </button>
-                  </li>
-
-                  <li>
-                    <button
-                      onClick={() => {
-                        navigate("/ai-studio");
-                        setMenuOpen(false);
-                      }}
-                      className="
-                w-full
-                text-center
-                px-6
-                py-4
-                rounded-2xl
-                text-gray-700
-                font-semibold
-                bg-white
-                border
-                border-[#F3E7E2]
-                shadow-sm
-                hover:bg-[#FDF1EC]
-                hover:text-[#DD2A7B]
-                transition
-              "
-                    >
-                      AI Studio
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      onClick={() => {
-                        navigate("/add-post");
-                        setMenuOpen(false);
-                      }}
-                      className="
-                w-full
-                text-center
-                px-6
-                py-4
-                rounded-2xl
-                text-white
-                font-semibold
-                bg-linear-to-r
-                from-[#F58529]
-                via-[#DD2A7B]
-                to-[#8134AF]
-                shadow-lg
-                hover:opacity-90
-                transition
-              "
-                    >
-                      Add Post
-                    </button>
-                  </li>
-                </>
-              )}
-
-              {!authStatus && (
-                <>
-                  <li>
-                    <button
-                      onClick={() => {
-                        navigate("/login");
-                        setMenuOpen(false);
-                      }}
-                      className="
-                w-full
-                text-center
-                px-6
-                py-4
-                rounded-2xl
-                bg-white
-                border
-                border-[#F3E7E2]
-                text-[#2B2B2B]
-                shadow-sm
-                hover:bg-[#FDF1EC]
-                hover:text-[#DD2A7B]
-                transition
-              "
-                    >
-                      Login
-                    </button>
-                  </li>
-
-                  <li>
-                    <button
-                      onClick={() => {
-                        navigate("/signup");
-                        setMenuOpen(false);
-                      }}
-                      className="
-                w-full
-                text-center
-                px-6
-                py-4
-                rounded-2xl
-                text-white
-                font-semibold
-                bg-linear-to-r
-                from-[#F58529]
-                via-[#DD2A7B]
-                to-[#8134AF]
-                shadow-lg
-                hover:opacity-90
-                transition
-              "
-                    >
-                      Sign Up
-                    </button>
-                  </li>
-                </>
-              )}
-            </ul>
+              ))}
+              <button type="button" onClick={() => setDark((value) => !value)} className="mt-3 flex items-center gap-2 py-3 text-sm">
+                {dark ? <Sun size={17} /> : <Moon size={17} />}
+                <span>{dark ? "Light theme" : "Dark theme"}</span>
+              </button>
+            </div>
           </div>
         )}
       </Container>

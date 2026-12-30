@@ -1,112 +1,44 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Mail } from "lucide-react";
+import { Link } from "react-router-dom";
 import authService from "../services/auth";
 
 function ForgotPassword() {
-  const { register, handleSubmit } = useForm();
+  const { register, handleSubmit, formState: { isSubmitting } } = useForm();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   const resetPassword = async (data) => {
     setError("");
     setMessage("");
-
     try {
       await authService.resetPassword(data.email);
-
-      setMessage("Password reset link has been sent to your email.");
-    } catch (error) {
-      setError(error.message);
+      setMessage("If that address is registered and email is configured, a reset link will be sent.");
+    } catch (resetError) {
+      setError(resetError.message);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 bg-gradient-to-br from-pink-50 via-white to-purple-50">
-
-      <div className="w-full max-w-md bg-white/70 backdrop-blur-md border border-pink-100 rounded-3xl shadow-xl p-8">
-
-        {/* Icon */}
-        <div className="flex justify-center mb-5">
-          <div className="w-16 h-16 rounded-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] flex items-center justify-center shadow-lg">
-            <Mail className="text-white" size={28} />
+    <main className="grid min-h-[calc(100vh-80px)] place-items-center bg-[var(--paper)] px-5 py-12">
+      <div className="w-full max-w-md border-y border-[var(--border)] py-10">
+        <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--burgundy)]">Account recovery</p>
+        <h1 className="mt-3 editorial-title text-5xl leading-none">Forgot password</h1>
+        <p className="mt-4 text-sm leading-6 text-[var(--ink-muted)]">Enter the email address connected to your Scriptora account.</p>
+        {message && <p className="mt-5 border-l-2 border-[var(--gold)] pl-3 text-sm text-[var(--ink)]" role="status">{message}</p>}
+        {error && <p className="mt-5 border-l-2 border-[var(--burgundy)] pl-3 text-sm text-[var(--burgundy)]" role="alert">{error}</p>}
+        <form onSubmit={handleSubmit(resetPassword)} className="mt-8 space-y-6">
+          <div>
+            <label htmlFor="forgot-email" className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Email</label>
+            <input id="forgot-email" type="email" autoComplete="email" className="mt-2 w-full border-b border-[var(--border)] bg-transparent py-3 outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--burgundy)]" placeholder="you@example.com" {...register("email", { required: true })} />
           </div>
-        </div>
-
-        {/* Heading */}
-        <h2 className="text-3xl font-black text-center bg-black text-transparent bg-clip-text">
-          Forgot Password
-        </h2>
-
-        <p className="text-center text-gray-500 mt-2 mb-6">
-          Enter your email and we'll send you a password reset link.
-        </p>
-
-        {/* Success */}
-        {message && (
-          <div className="mb-4 rounded-xl bg-green-50 border border-green-200 p-3 text-center text-green-700 text-sm">
-            {message}
-          </div>
-        )}
-
-        {/* Error */}
-        {error && (
-          <div className="mb-4 rounded-xl bg-red-50 border border-red-200 p-3 text-center text-red-600 text-sm">
-            {error}
-          </div>
-        )}
-
-        {/* Form */}
-        <form
-          onSubmit={handleSubmit(resetPassword)}
-          className="space-y-5"
-        >
-          <input
-            type="email"
-            placeholder="Enter your email"
-            className="
-              w-full
-              rounded-2xl
-              border border-pink-100
-              bg-white/80
-              px-4 py-3
-              outline-none
-              transition
-              focus:border-pink-300
-              focus:ring-4
-              focus:ring-pink-100
-            "
-            {...register("email", {
-              required: true,
-            })}
-          />
-
-          <button
-            type="submit"
-            className="
-              w-full
-              rounded-2xl
-              py-3
-              font-semibold
-              text-white
-              bg-gradient-to-r
-              from-[#F58529]
-              via-[#DD2A7B]
-              to-[#8134AF]
-              shadow-lg
-              hover:shadow-xl
-              hover:scale-[1.02]
-              transition-all
-              duration-300
-            "
-          >
-            Send Reset Link
+          <button type="submit" disabled={isSubmitting} className="w-full bg-[var(--burgundy)] px-6 py-3 text-xs font-bold uppercase tracking-[0.12em] text-white disabled:opacity-50">
+            {isSubmitting ? "Sending..." : "Send reset link"}
           </button>
         </form>
-
+        <Link to="/login" className="mt-6 block text-center text-sm font-semibold text-[var(--burgundy)]">Back to sign in</Link>
       </div>
-
-    </div>
+    </main>
   );
 }
 

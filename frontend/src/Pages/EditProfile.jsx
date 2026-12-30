@@ -10,6 +10,7 @@ function EditProfile() {
   const dispatch = useDispatch();
 
   const [name, setName] = useState(userData?.name || "");
+  const [bio, setBio] = useState(userData?.bio || "");
   const [avatar, setAvatar] = useState(null);
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -48,16 +49,21 @@ function EditProfile() {
       setError("Name must be between 1 and 80 characters.");
       return;
     }
+    if (bio.trim().length > 500) {
+      setError("Bio must be 500 characters or fewer.");
+      return;
+    }
 
     setMessage("");
     setError("");
     try {
       setLoading(true);
 
-      if (trimmedName !== userData.name) {
-        const result = await appwriteService.updateUserName(userData.$id, trimmedName);
-        dispatch(login(result.user));
-      }
+      const profile = await appwriteService.updateUserProfile({
+        name: trimmedName,
+        bio: bio.trim(),
+      });
+      dispatch(login(profile.user));
 
       if (avatar) {
         const uploaded = await appwriteService.uploadAvatar(avatar);
@@ -88,31 +94,31 @@ function EditProfile() {
 
         {/* HEADER */}
         <div className="text-center mb-10">
-          <h1 className="text-4xl font-black text-gray-900">
+          <h1 className="editorial-title text-5xl text-[var(--ink)]">
             Edit Profile
           </h1>
-          <p className="text-gray-500 mt-2">
+          <p className="text-[var(--ink-muted)] mt-2">
             Update your personal information
           </p>
         </div>
 
         {/* CARD */}
-        <div className="bg-white/80 backdrop-blur-xl border border-gray-100 shadow-2xl rounded-[30px] p-8 md:p-10">
+        <div className="border-y border-[var(--border)] bg-[var(--surface)] p-6 sm:p-8 md:p-10">
 
           {/* AVATAR */}
           <div className="flex flex-col items-center mb-8">
 
             <div className="relative">
-              <div className="p-[4px] rounded-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF]">
+              <div className="rounded-full border border-[var(--gold)] p-1">
 
                 {avatarSrc ? (
                   <img
                     src={avatarSrc}
                     alt="avatar"
-                    className="w-32 h-32 rounded-full object-cover border-4 border-white"
+                    className="w-32 h-32 rounded-full object-cover border-4 border-[var(--surface)]"
                   />
                 ) : (
-                  <div className="w-32 h-32 rounded-full bg-gradient-to-r from-pink-500 to-purple-500 flex items-center justify-center text-white text-4xl font-black">
+                  <div className="w-32 h-32 rounded-full bg-[var(--burgundy-deep)] flex items-center justify-center text-white text-4xl font-black editorial-title">
                     {userData?.name?.charAt(0)?.toUpperCase()}
                   </div>
                 )}
@@ -120,7 +126,7 @@ function EditProfile() {
               </div>
 
               {/* upload button */}
-              <label className="absolute bottom-2 right-2 w-9 h-9 bg-white text-purple-600 rounded-full flex items-center justify-center shadow-md cursor-pointer hover:scale-110 transition">
+              <label className="absolute bottom-2 right-2 w-9 h-9 bg-[var(--surface)] text-[var(--burgundy)] rounded-full flex items-center justify-center border border-[var(--border)] cursor-pointer hover:scale-110 transition">
                 <Image size={16} />
                 <input
                   type="file"
@@ -131,7 +137,7 @@ function EditProfile() {
               </label>
             </div>
 
-            <p className="text-sm text-gray-500 mt-3">
+            <p className="text-sm text-[var(--ink-muted)] mt-3">
               Click to update profile photo
             </p>
           </div>
@@ -141,36 +147,50 @@ function EditProfile() {
 
             {/* NAME */}
             <div>
-              <label className="text-sm text-gray-600">Name</label>
+              <label className="text-sm text-[var(--ink-muted)]">Name</label>
               <input
                 value={name}
                 maxLength={80}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full mt-1 px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                className="w-full mt-1 px-4 py-3 border border-[var(--border)] bg-[var(--paper)] text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
                 placeholder="Enter your name"
               />
             </div>
 
+            <div>
+              <label className="text-sm text-[var(--ink-muted)]" htmlFor="profile-bio">Author bio</label>
+              <textarea
+                id="profile-bio"
+                value={bio}
+                maxLength={500}
+                rows={4}
+                onChange={(event) => setBio(event.target.value)}
+                className="w-full mt-1 px-4 py-3 border border-[var(--border)] bg-[var(--paper)] text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--gold)]"
+                placeholder="A few words about the stories you love to tell"
+              />
+              <p className="mt-1 text-right text-xs text-[var(--ink-muted)]">{bio.length}/500</p>
+            </div>
+
             {/* EMAIL */}
             <div>
-              <label className="text-sm text-gray-600">Email</label>
+              <label className="text-sm text-[var(--ink-muted)]">Email</label>
               <input
                 value={userData?.email || ""}
                 disabled
-                className="w-full mt-1 px-4 py-3 rounded-xl border border-gray-200 bg-gray-100 text-gray-500"
+                className="w-full mt-1 px-4 py-3 border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink-muted)]"
               />
             </div>
 
           </div>
 
-          {error && <p className="mt-4 text-sm text-red-600" role="alert">{error}</p>}
-          {message && <p className="mt-4 text-sm text-green-700" role="status">{message}</p>}
+          {error && <p className="mt-4 text-sm text-[var(--burgundy)]" role="alert">{error}</p>}
+          {message && <p className="mt-4 text-sm text-[var(--ink)]" role="status">{message}</p>}
 
           {/* SAVE BUTTON */}
           <Button
             onClick={handleSave}
             disabled={loading}
-            className="w-full mt-8 py-3 "
+            className="w-full mt-8 py-3 rounded-none"
           >
             {loading ? "Saving..." : "Save Changes"}
           </Button>

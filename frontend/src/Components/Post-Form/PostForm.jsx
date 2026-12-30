@@ -26,11 +26,18 @@ const PostForm = ({ post }) => {
       category: post?.category || "",
       type: post?.type || "Story",
       featured: post?.featured || false,
+      subtitle: post?.subtitle || "",
+      tags: post?.tags?.join(", ") || "",
+      metaTitle: post?.metaTitle || "",
+      metaDescription: post?.metaDescription || "",
     },
   });
 
   const titleValue = useWatch({ control, name: "title" });
+  const contentValue = useWatch({ control, name: "content" });
   const [imagePreview, setImagePreview] = useState("");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [autosaveMessage, setAutosaveMessage] = useState("");
 
   const userData = useSelector((state) => state.auth.userData);
 
@@ -57,6 +64,12 @@ const PostForm = ({ post }) => {
         category: data.category,
         type: data.type,
         featured: Boolean(data.featured),
+          subtitle: data.subtitle?.trim().slice(0, 240) || "",
+          tags: typeof data.tags === "string"
+            ? data.tags.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 12)
+            : [],
+          metaTitle: data.metaTitle?.trim().slice(0, 160) || "",
+          metaDescription: data.metaDescription?.trim().slice(0, 320) || "",
       };
 
       if (post) {
@@ -139,30 +152,61 @@ const PostForm = ({ post }) => {
   }, [post, titleValue, slugTransform, setValue]);
 
   useEffect(() => {
+    if (post || location.state) return;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("scriptora-post-draft") || "null");
+      if (!saved) return;
+      ["title", "slug", "content", "category", "type", "subtitle", "tags"].forEach((field) => {
+        if (saved[field] !== undefined) setValue(field, saved[field], { shouldValidate: false });
+      });
+    } catch {
+      window.localStorage.removeItem("scriptora-post-draft");
+    }
+  }, [post, location.state, setValue]);
+
+  useEffect(() => {
     return () => {
       if (imagePreview) URL.revokeObjectURL(imagePreview);
     };
   }, [imagePreview]);
 
+  useEffect(() => {
+    if (post) return undefined;
+    const timer = window.setTimeout(() => {
+      const draft = getValues();
+      window.localStorage.setItem("scriptora-post-draft", JSON.stringify({
+        title: draft.title || "",
+        slug: draft.slug || "",
+        content: draft.content || "",
+        category: draft.category || "",
+        type: draft.type || "Story",
+        subtitle: draft.subtitle || "",
+        tags: draft.tags || "",
+      }));
+      setAutosaveMessage("Draft saved locally");
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [post, titleValue, contentValue, getValues]);
+
   return (
-    <div className="mx-auto w-full max-w-7xl px-3 py-6 sm:px-5 lg:px-8">
-      <div className=" rounded-4xl border border-pink-100/80 bg-linear-to-br from-pink-50 via-white to-orange-50 p-1 shadow-[0_20px_80px_-25px_rgba(217,70,239,0.35)]">
+    <div className="editorial-page mx-auto w-full max-w-7xl px-3 py-6 sm:px-5 lg:px-8">
+      <div className="border border-[var(--border)] bg-[var(--surface)]">
         <form
           onSubmit={handleSubmit(submit)}
-          className="flex flex-col gap-4 rounded-[31px] bg-white/90 p-4 sm:p-6 lg:flex-row lg:p-8"
+          className="flex flex-col gap-5 bg-[var(--surface)] p-4 sm:p-6 lg:flex-row lg:p-8"
         >
         {/* Left Side */}
-        <div className="w-full rounded-3xl border border-[#F3E8E8] bg-linear-to-br from-white via-[#fffaf7] to-[#fff5fc] p-6 shadow-sm transition-all duration-300 lg:w-2/3 sm:p-8">
+        <div className="w-full border border-[var(--border)] bg-[var(--paper)] p-5 transition-all duration-300 lg:w-2/3 sm:p-8">
           <div className="mb-6 flex items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[#DD2A7B]">
+              <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--burgundy)]">
                 {post ? "Edit Story" : "Create New Story"}
               </p>
-              <h2 className="mt-2 text-2xl font-bold text-gray-800">
+              <h2 className="mt-2 editorial-title text-3xl font-semibold text-[var(--ink)]">
                 {post ? "Update your story" : "Share your next big idea"}
               </h2>
             </div>
-            <div className="rounded-full bg-[#FFF1F7] px-3 py-1 text-sm font-semibold text-[#DD2A7B]">
+            <div className="border border-[var(--border)] px-3 py-1 text-xs font-semibold text-[var(--burgundy)]">
               {post ? "Draft" : "Fresh"}
             </div>
           </div>
@@ -179,6 +223,12 @@ const PostForm = ({ post }) => {
             {errors.title && (
               <p className="mt-1 text-sm text-red-600">{errors.title.message}</p>
             )}
+
+            <Input
+              label="Subtitle"
+              placeholder="A short introduction to your story"
+              {...register("subtitle", { maxLength: 240 })}
+            />
 
             <Input
               label="Slug"
@@ -213,9 +263,9 @@ const PostForm = ({ post }) => {
         </div>
 
         {/* Right Side */}
-        <div className="h-fit w-full rounded-3xl border border-[#F3E8E8] bg-white/80 p-6 shadow-sm lg:w-1/3">
-          <div className="mb-6 rounded-2xl bg-linear-to-r from-[#FFF7ED] to-[#FFF1F7] p-4">
-            <h2 className="text-xl font-bold text-gray-800">
+        <div className="h-fit w-full border border-[var(--border)] bg-[var(--surface)] p-5 lg:w-1/3">
+          <div className="mb-6 border-b border-[var(--border)] pb-4">
+            <h2 className="editorial-title text-2xl font-semibold text-[var(--ink)]">
               {post ? "Update Settings" : "Story Settings"}
             </h2>
             <p className="mt-1 text-sm text-gray-500">
@@ -255,18 +305,7 @@ const PostForm = ({ post }) => {
               <img
                 src={imagePreview || appwriteService.getFilePreview(post.featuredImage)}
                 alt={post?.title || "Selected featured image"}
-                className="
-w-full
-aspect-4/3
-object-cover
-rounded-2xl
-border
-border-pink-100
-shadow-xl
-hover:scale-[1.02]
-transition-all
-duration-300
-"
+                className="aspect-[4/3] w-full border border-[var(--border)] object-cover transition-transform duration-300 hover:scale-[1.02]"
               />
             </div>
           )}
@@ -307,10 +346,35 @@ duration-300
             })}
           />
 
+          <Input
+            label="Tags"
+            placeholder="Design, Culture, Technology"
+            className="mb-6"
+            {...register("tags", { maxLength: 200 })}
+          />
+
+          <div className="mb-6 space-y-4 border-t border-[var(--border)] pt-6">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--ink-muted)]">Search preview</p>
+            <Input
+              label="SEO title"
+              placeholder="Optional page title"
+              {...register("metaTitle", { maxLength: 160 })}
+            />
+            <label htmlFor="meta-description" className="block text-xs font-semibold text-[var(--ink-muted)]">Meta description</label>
+            <textarea
+              id="meta-description"
+              rows={3}
+              maxLength={320}
+              className="w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--ink)] outline-none focus:border-[var(--burgundy)]"
+              placeholder="Optional search description"
+              {...register("metaDescription", { maxLength: 320 })}
+            />
+          </div>
+
           <div className="mb-6">
             <label
               htmlFor="featured"
-              className="flex items-start gap-4 rounded-2xl border border-[#F8D9B8] bg-linear-to-r from-[#FFF7ED] to-[#FFF1F7] p-4 transition-all duration-200 hover:shadow-md"
+              className="flex items-start gap-4 border border-[var(--border)] bg-[var(--paper)] p-4 transition-all duration-200 hover:border-[var(--gold)]"
             >
               <input
                 type="checkbox"
@@ -336,10 +400,17 @@ duration-300
             </label>
           </div>
 
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <button type="button" onClick={() => setPreviewOpen(true)} className="border-b border-[var(--ink)] pb-1 text-xs font-bold uppercase tracking-[0.12em]">
+              Preview
+            </button>
+            <p className="text-xs text-[var(--ink-muted)]" role="status">{autosaveMessage}</p>
+          </div>
+
           <Button
             type="submit"
             disabled={isSubmitting}
-            className="w-full rounded-full bg-linear-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] py-4 text-sm font-bold tracking-wide text-white shadow-xl transition-all duration-300 hover:brightness-110 hover:shadow-2xl active:scale-95"
+            className="w-full rounded-none bg-[var(--burgundy)] py-4 text-xs font-bold uppercase tracking-[0.15em] text-white transition-all duration-300 hover:bg-[var(--burgundy-deep)] active:scale-[0.99]"
           >
             {isSubmitting
               ? post
@@ -354,6 +425,22 @@ duration-300
           )}
         </div>
         </form>
+        {previewOpen && (
+          <div className="fixed inset-0 z-[80] overflow-y-auto bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Story preview">
+            <div className="mx-auto min-h-full max-w-4xl bg-[var(--paper)] p-6 sm:p-10">
+              <div className="flex items-center justify-between border-b border-[var(--border)] pb-4">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--burgundy)]">Preview</p>
+                <button type="button" onClick={() => setPreviewOpen(false)} className="text-sm underline">Close</button>
+              </div>
+              <article className="mx-auto max-w-2xl py-12">
+                <h1 className="editorial-title text-5xl leading-[0.95] sm:text-6xl">{getValues("title") || "Untitled story"}</h1>
+                {getValues("subtitle") && <p className="mt-5 text-lg text-[var(--ink-muted)]">{getValues("subtitle")}</p>}
+                {imagePreview && <img src={imagePreview} alt="" className="mt-8 max-h-[520px] w-full object-cover" />}
+                <div className="article-preview mt-8 prose max-w-none" dangerouslySetInnerHTML={{ __html: getValues("content") || "" }} />
+              </article>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

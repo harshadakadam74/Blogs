@@ -1,11 +1,7 @@
 import { Login as LoginComponent } from '../Components';
 
 const Login = () => {
-  return (
-    <div>
-      <LoginComponent/>
-    </div>
-  )
+  return <LoginComponent />
 }
 
 export default Login

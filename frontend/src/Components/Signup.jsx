@@ -2,15 +2,17 @@ import { useState } from "react";
 import authService from "../services/auth";
 import { Link, useNavigate } from "react-router-dom";
 import { login } from "../Store/authSlice";
-import { Button, Input } from "./index";
+import { Button } from "./index";
 import { useDispatch } from "react-redux";
 import { useForm } from "react-hook-form";
+
+const fieldClass = "w-full border-b border-[var(--border)] bg-transparent px-0 py-3 text-[var(--ink)] outline-none transition placeholder:text-[var(--ink-muted)] focus:border-[var(--burgundy)]";
 
 const Signup = () => {
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const dispatch = useDispatch();
-  const { register, handleSubmit, formState: { isSubmitting } } = useForm();
+  const { register, handleSubmit, formState: { isSubmitting, errors } } = useForm();
 
   const create = async (data) => {
     setError("");
@@ -21,120 +23,51 @@ const Signup = () => {
         if (currentUser) dispatch(login(currentUser));
         navigate("/");
       }
-    } catch (error) {
-      setError(error.message);
+    } catch (signupError) {
+      setError(signupError.message);
     }
   };
+
   return (
-    <div>
-      <div
-        className="
-    relative
-    w-full
-    max-w-lg
-    rounded-[32px]
-    bg-white/80
-    backdrop-blur-2xl
-    border
-    border-white/60
-    shadow-[0_20px_60px_rgba(221,42,123,0.15)]
-    p-8
-    sm:p-10
-    transition-all
-    duration-300
-    hover:-translate-y-1
-    hover:shadow-[0_30px_80px_rgba(221,42,123,0.25)]
-  "
-      >
-        {/* Heading */}
-        <h2 className="text-3xl sm:text-4xl font-extrabold text-center text-[#2B2B2B]">
-          Join{" "}
-          <span className="bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] bg-clip-text text-transparent">
-            Scriptora
-          </span>
-        </h2>
-
-        <p className="text-center text-gray-500 mt-3 text-sm sm:text-base leading-relaxed">
-          Create your account and start sharing your
-          <span className="font-semibold text-[#DD2A7B]"> stories</span>,
-          <span className="font-semibold text-[#8134AF]"> ideas</span>, and
-          <span className="font-semibold text-[#F58529]"> creativity</span>.
-        </p>
-
-        <p className="text-center text-sm mt-5 text-gray-600">
-          Already have an account?{" "}
-          <Link
-            to="/login"
-            className="
-      font-semibold
-      bg-gradient-to-r
-      from-[#F58529]
-      via-[#DD2A7B]
-      to-[#8134AF]
-      bg-clip-text
-      text-transparent
-      hover:opacity-80
-      transition
-    "
-          >
-            Sign In
-          </Link>
-        </p>
-
-        {/* Error Message */}
-        {error && (
-          <p className="text-red-500 text-center text-sm mt-4">{error}</p>
-        )}
-
-        {/* Form */}
-        <form onSubmit={handleSubmit(create)} className="mt-6 space-y-4">
-          <Input
-            label="Full Name"
-            placeholder="Enter your full name"
-            {...register("name", {
-              required: true,
-            })}
-          />
-
-          <Input
-            label="Email"
-            type="email"
-            placeholder="Enter your email"
-            {...register("email", {
-              required: "Email is required",
-              pattern: {
-                value: /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/,
-                message: "Please enter a valid email",
-              },
-            })}
-          />
-
-          <Input
-            label="Password"
-            type="password"
-            placeholder="Enter your password"
-            {...register("password", {
-              required: "Password is required",
-              minLength: {
-                value: 8,
-                message: "Password must be at least 8 characters",
-              },
-            })}
-          />
-
-          <Button
-            type="submit"
-            disabled={isSubmitting}
-            className="
-          w-full  
-          rounded-xl
-        "
-          >
-            {isSubmitting ? "Creating Account..." : "Create Account"}
-          </Button>
-        </form>
-      </div>
-    </div>
+    <main className="min-h-[calc(100vh-80px)] grid bg-[var(--paper)] lg:grid-cols-2">
+      <section className="hidden lg:flex lg:flex-col lg:justify-between border-r border-[var(--border)] bg-[var(--burgundy-deep)] p-12 text-[#F5EFE6]">
+        <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[var(--gold)]">Join the journal</p>
+        <blockquote className="max-w-xl editorial-title text-6xl leading-[0.95]">
+          Give your ideas a beautiful place to live.
+        </blockquote>
+        <p className="text-sm text-[#F5EFE6]/70">Read. Write. Discover.</p>
+      </section>
+      <section className="flex items-center justify-center px-5 py-12 sm:px-10">
+        <div className="w-full max-w-md">
+          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--burgundy)]">Create an account</p>
+          <h1 className="mt-3 editorial-title text-5xl leading-none">Join Scriptora</h1>
+          <p className="mt-4 text-sm text-[var(--ink-muted)]">
+            Already a writer? <Link to="/login" className="font-semibold text-[var(--burgundy)] underline underline-offset-4">Sign in</Link>
+          </p>
+          {error && <p className="mt-5 border-l-2 border-[var(--burgundy)] pl-3 text-sm text-[var(--burgundy)]" role="alert">{error}</p>}
+          <form onSubmit={handleSubmit(create)} className="mt-8 space-y-6">
+            <div>
+              <label htmlFor="signup-name" className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Full name</label>
+              <input id="signup-name" autoComplete="name" className={fieldClass} placeholder="Your name" {...register("name", { required: "Name is required", maxLength: 80 })} />
+              {errors.name && <p className="mt-2 text-xs text-[var(--burgundy)]">{errors.name.message}</p>}
+            </div>
+            <div>
+              <label htmlFor="signup-email" className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Email</label>
+              <input id="signup-email" type="email" autoComplete="email" className={fieldClass} placeholder="you@example.com" {...register("email", { required: "Email is required", pattern: { value: /^\S+@\S+\.\S+$/, message: "Enter a valid email" } })} />
+              {errors.email && <p className="mt-2 text-xs text-[var(--burgundy)]">{errors.email.message}</p>}
+            </div>
+            <div>
+              <label htmlFor="signup-password" className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">Password</label>
+              <input id="signup-password" type="password" autoComplete="new-password" className={fieldClass} placeholder="At least 8 characters" {...register("password", { required: "Password is required", minLength: { value: 8, message: "Use at least 8 characters" } })} />
+              {errors.password && <p className="mt-2 text-xs text-[var(--burgundy)]">{errors.password.message}</p>}
+            </div>
+            <Button type="submit" disabled={isSubmitting} className="w-full rounded-none">
+              {isSubmitting ? "Creating account..." : "Create account"}
+            </Button>
+          </form>
+        </div>
+      </section>
+    </main>
   );
 };
 

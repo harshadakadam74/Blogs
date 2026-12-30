@@ -1,198 +1,173 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useSelector } from "react-redux";
-import { Button, Container } from "../Components";
+import { useDispatch, useSelector } from "react-redux";
+import { Image, PenLine } from "lucide-react";
+import { Button, Container, PostCard } from "../Components";
+import EditorialImage from "../Components/EditorialImage";
 import appwriteService from "../services/api";
-import { Image } from "lucide-react";
+import { login } from "../Store/authSlice";
 
 function Profile() {
   const userData = useSelector((state) => state.auth.userData);
-  const [totalPosts, setTotalPosts] = useState(0);
-  const [likedPosts, setLikedPosts] = useState(0);
-  const [bookmarkedPosts, setBookmarkedPosts] = useState(0);
-  const [followers, setFollowers] = useState(0);
-  const [following, setFollowing] = useState(0);
+  const dispatch = useDispatch();
+  const [posts, setPosts] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [loadedUserId, setLoadedUserId] = useState(null);
+  const [avatarLoading, setAvatarLoading] = useState(false);
+  const [error, setError] = useState("");
+  const loading = loadedUserId !== userData?.$id;
 
   useEffect(() => {
-    if (!userData) return;
-
-    let isMounted = true;
-
-    const fetchProfileData = async () => {
-      try {
-        const posts = await appwriteService.getPostsByUser(userData.$id);
-
-        if (!isMounted) return;
-        setTotalPosts(posts?.documents?.length ?? 0);
-
-        const likes = await appwriteService.getUserLikes(userData.$id);
-
-        if (!isMounted) return;
-        setLikedPosts(likes?.documents?.length ?? 0);
-
-        const bookmarks = await appwriteService.getUserBookmarks(userData.$id);
-
-        if (!isMounted) return;
-        setBookmarkedPosts(bookmarks?.documents?.length ?? 0);
-
-        const followersRes = await appwriteService.getFollowers(userData.$id);
-        const followingRes = await appwriteService.getFollowing(userData.$id);
-
-        if (!isMounted) return;
-        setFollowers(followersRes?.documents?.length ?? 0);
-        setFollowing(followingRes?.documents?.length ?? 0);
-      } catch (error) {
-        console.log(error);
-      }
-    };
-
-    fetchProfileData();
-    return () => {
-      isMounted = false;
-    };
+    if (!userData) return undefined;
+    let active = true;
+    Promise.all([
+      appwriteService.getPostsByUser(userData.$id),
+      appwriteService.getDashboard(),
+    ])
+      .then(([postResponse, dashboard]) => {
+        if (!active) return;
+        setPosts(postResponse?.documents || []);
+        setStats(dashboard?.stats || {});
+        setError("");
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError.message || "Your profile could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setLoadedUserId(userData.$id);
+      });
+    return () => { active = false; };
   }, [userData]);
 
-  const handleAvatarUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+  const publishedPosts = useMemo(
+    () => posts.filter((post) => post.status === "active"),
+    [posts],
+  );
 
+  const handleAvatarUpload = async (event) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    setError("");
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError("Choose a JPEG, PNG, WebP, or GIF image up to 5 MB.");
+      event.currentTarget.value = "";
+      return;
+    }
+    setAvatarLoading(true);
     try {
       const uploaded = await appwriteService.uploadAvatar(file);
-      if (!uploaded) return;
-
-      await appwriteService.updateUserAvatar(userData.$id, uploaded.$id);
-      window.location.reload();
-    } catch (error) {
-      console.log(error);
+      const result = await appwriteService.updateUserAvatar(userData.$id, uploaded.$id);
+      dispatch(login(result.user));
+    } catch (uploadError) {
+      setError(uploadError.message || "Profile photo could not be updated.");
+    } finally {
+      setAvatarLoading(false);
+      input.value = "";
     }
   };
 
- return (
-  <Container>
-    <div className="max-w-6xl mx-auto py-10 px-4 relative">
+  const profileStats = [
+    { label: "Published stories", value: stats?.published ?? publishedPosts.length, to: "/profile/posts" },
+    { label: "Total reads", value: stats?.views },
+    { label: "Followers", value: stats?.followers, to: "/profile/followers" },
+    { label: "Following", value: stats?.following, to: "/profile/following" },
+    { label: "Bookmarks", value: stats?.bookmarks, to: "/profile/bookmarks" },
+    { label: "Blog likes", value: stats?.likes },
+  ].filter((stat) => stat.value !== undefined && stat.value !== null);
 
-      {/* BACKGROUND GLOW */}
-      <div className="absolute -z-10 top-0 left-0 w-[500px] h-[500px] bg-pink-300/20 blur-3xl rounded-full" />
-      <div className="absolute -z-10 bottom-0 right-0 w-[500px] h-[500px] bg-purple-300/20 blur-3xl rounded-full" />
-
-      {/* PROFILE CARD */}
-      <div className="bg-white/80 backdrop-blur-xl border border-white/40 shadow-2xl rounded-[40px] p-8 md:p-12">
-
-        {/* HEADER */}
-        <div className="flex flex-col md:flex-row items-center md:justify-between gap-10">
-
-          {/* LEFT: AVATAR + INFO */}
-          <div className="flex items-center gap-6">
-
-            {/* Avatar */}
-            <div className="relative">
-              <div className="p-[4px] rounded-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF]">
+  return (
+    <main className="min-h-screen bg-[var(--paper)] py-8 sm:py-12">
+      <Container>
+        <div className="mx-auto max-w-6xl px-4">
+          <section className="border-y border-[var(--border)] bg-[var(--surface)] px-5 py-8 sm:px-10 sm:py-12">
+            <div className="flex flex-col gap-7 sm:flex-row sm:items-center sm:gap-10">
+              <div className="relative mx-auto sm:mx-0">
                 {userData?.avatar ? (
-                  <img
-                    src={appwriteService.getAvatarPreview(userData.avatar).toString()}
-                    alt="profile"
-                    className="w-28 h-28 md:w-32 md:h-32 rounded-full object-cover border-4 border-white"
+                  <EditorialImage
+                    fileId={userData.avatar}
+                    alt={`${userData.name} profile`}
+                    className="h-32 w-32 rounded-full border border-[var(--border)] sm:h-40 sm:w-40"
                   />
                 ) : (
-                  <div className="w-28 h-28 md:w-32 md:h-32 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center text-white text-4xl font-black">
-                    {userData?.name?.charAt(0)?.toUpperCase()}
+                  <div className="grid h-32 w-32 place-items-center rounded-full border border-[var(--gold)] bg-[var(--surface-muted)] editorial-title text-5xl text-[var(--burgundy)] sm:h-40 sm:w-40 sm:text-6xl">
+                    {userData?.name?.charAt(0)?.toUpperCase() || "S"}
                   </div>
                 )}
+                <label className="absolute bottom-1 right-1 grid h-10 w-10 cursor-pointer place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--burgundy)]" aria-label="Update profile photo">
+                  {avatarLoading ? <span className="text-xs">...</span> : <Image size={17} />}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    className="sr-only"
+                    onChange={handleAvatarUpload}
+                    disabled={avatarLoading}
+                  />
+                </label>
               </div>
-
-              {/* upload */}
-              <label className="absolute bottom-1 right-1 w-9 h-9 bg-white text-purple-600 rounded-full flex items-center justify-center shadow-lg cursor-pointer hover:scale-110 transition">
-                <Image size={16} />
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleAvatarUpload}
-                />
-              </label>
-            </div>
-
-            {/* USER INFO */}
-            <div>
-              <h2 className="text-3xl font-black text-gray-900">
-                {userData?.name}
-              </h2>
-
-              <p className="text-gray-500 mt-1">
-                {userData?.email}
-              </p>
-
-              {/* BADGES */}
-              <div className="flex flex-wrap gap-2 mt-3">
-                <span className="px-3 py-1 bg-pink-100 text-pink-600 rounded-full text-xs font-semibold">
-                   Creator
-                </span>
-                <span className="px-3 py-1 bg-purple-100 text-purple-600 rounded-full text-xs font-semibold">
-                   Blogger
-                </span>
-                <span className="px-3 py-1 bg-orange-100 text-orange-600 rounded-full text-xs font-semibold">
-                   Writer
-                </span>
+              <div className="min-w-0 flex-1 text-center sm:text-left">
+                <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[var(--burgundy)]">Writer&apos;s profile</p>
+                <h1 className="mt-2 editorial-title text-5xl leading-none sm:text-6xl">{userData?.name}</h1>
+                {userData?.bio && <p className="mt-3 text-sm text-[var(--ink-muted)]">{userData.bio}</p>}
+                <div className="mt-5 flex flex-wrap justify-center gap-3 sm:justify-start">
+                  <Link to="/edit-profile"><Button className="rounded-none px-5 py-2.5 text-xs uppercase tracking-[0.12em]"><PenLine size={15} /> Edit profile</Button></Link>
+                  <Link to="/add-post" className="inline-flex items-center border border-[var(--border)] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.12em]">Write a story</Link>
+                </div>
               </div>
             </div>
-          </div>
+            <div className="mt-9 grid grid-cols-2 border-t border-[var(--border)] pt-5 sm:grid-cols-3 lg:grid-cols-6">
+              {profileStats.map((stat) => {
+                const content = (
+                  <>
+                    <span className="editorial-title text-3xl text-[var(--ink)]">{stat.value}</span>
+                    <span className="mt-1 block text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">{stat.label}</span>
+                  </>
+                );
+                return stat.to ? (
+                  <Link key={stat.label} to={stat.to} className="border-r border-[var(--border)] px-3 py-3 text-center transition-colors last:border-r-0 hover:bg-[var(--paper)]">
+                    {content}
+                  </Link>
+                ) : (
+                  <div key={stat.label} className="border-r border-[var(--border)] px-3 py-3 text-center last:border-r-0">
+                    {content}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
 
-          {/* RIGHT: ACTION BUTTON (optional future use) */}
-          <Link to={`/edit-profile`}>
-            <Button >
-              Edit Profile
-            </Button>
-          </Link>
+          {error && <p className="mt-6 border-l-2 border-[var(--burgundy)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--burgundy)]" role="alert">{error}</p>}
 
+          <section className="py-10 sm:py-14">
+            <div className="mb-7 flex items-end justify-between border-b border-[var(--ink)] pb-4">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--burgundy)]">From the author</p>
+                <h2 className="mt-2 editorial-title text-4xl sm:text-5xl">Published stories</h2>
+              </div>
+              {!loading && <span className="text-xs text-[var(--ink-muted)]">{publishedPosts.length} {publishedPosts.length === 1 ? "story" : "stories"}</span>}
+            </div>
+
+            {loading ? (
+              <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading published stories">
+                {[0, 1, 2].map((item) => <div key={item} className="aspect-[4/3] animate-pulse bg-[var(--surface-muted)]" />)}
+              </div>
+            ) : publishedPosts.length > 0 ? (
+              <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+                {publishedPosts.map((post) => <PostCard key={post.$id} {...post} />)}
+              </div>
+            ) : (
+              <div className="border border-dashed border-[var(--border)] bg-[var(--surface)] px-5 py-12 text-center">
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--burgundy)]">The first page is still unwritten</p>
+                <h3 className="mt-3 editorial-title text-3xl">You haven&apos;t published a story yet.</h3>
+                <p className="mt-2 text-sm text-[var(--ink-muted)]">Your published writing will appear here for readers to discover.</p>
+                <Link to="/add-post" className="mt-6 inline-flex bg-[var(--burgundy)] px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-white">Publish your first story</Link>
+              </div>
+            )}
+          </section>
         </div>
-
-        {/* DIVIDER */}
-        <div className="my-8 border-t border-gray-200" />
-
-        {/* STATS (Instagram clickable style) */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-5 text-center">
-
-          <Link to="/profile/posts" className="group">
-            <div className="p-4 rounded-2xl hover:bg-gray-50 transition group-hover:scale-105">
-              <p className="text-3xl font-black text-purple-600">{totalPosts}</p>
-              <p className="text-gray-500 text-sm mt-1">Posts</p>
-            </div>
-          </Link>
-
-          <Link to="/profile/likes" className="group">
-            <div className="p-4 rounded-2xl hover:bg-gray-50 transition group-hover:scale-105">
-              <p className="text-3xl font-black text-pink-500">{likedPosts}</p>
-              <p className="text-gray-500 text-sm mt-1">Likes</p>
-            </div>
-          </Link>
-
-          <Link to="/profile/bookmarks" className="group">
-            <div className="p-4 rounded-2xl hover:bg-gray-50 transition group-hover:scale-105">
-              <p className="text-3xl font-black text-yellow-500">{bookmarkedPosts}</p>
-              <p className="text-gray-500 text-sm mt-1">Saved</p>
-            </div>
-          </Link>
-
-          <Link to="/profile/followers" className="group">
-            <div className="p-4 rounded-2xl hover:bg-gray-50 transition group-hover:scale-105">
-              <p className="text-3xl font-black text-blue-500">{followers}</p>
-              <p className="text-gray-500 text-sm mt-1">Followers</p>
-            </div>
-          </Link>
-
-          <Link to="/profile/following" className="group">
-            <div className="p-4 rounded-2xl hover:bg-gray-50 transition group-hover:scale-105">
-              <p className="text-3xl font-black text-indigo-500">{following}</p>
-              <p className="text-gray-500 text-sm mt-1">Following</p>
-            </div>
-          </Link>
-
-        </div>
-
-      </div>
-    </div>
-  </Container>
-);
+      </Container>
+    </main>
+  );
 }
 
 export default Profile;

@@ -39,6 +39,7 @@ export async function connectDatabase() {
     database.collection("comments").createIndex({ userId: 1, createdAt: -1 }),
     database.collection("notifications").createIndex({ recipientId: 1, createdAt: -1 }),
     database.collection("notifications").createIndex({ recipientId: 1, read: 1, createdAt: -1 }),
+    database.collection("newsletterSubscriptions").createIndex({ email: 1 }, { unique: true }),
   ]);
 }
 

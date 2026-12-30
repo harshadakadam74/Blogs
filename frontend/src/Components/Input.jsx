@@ -14,7 +14,7 @@ const Input = React.forwardRef(function Input(
             block
             text-sm
             font-semibold
-            text-gray-700
+            text-[var(--ink-muted)]
           "
         >
           {label}
@@ -29,23 +29,23 @@ const Input = React.forwardRef(function Input(
         {...props}
         className={`
           w-full
-          rounded-2xl
+          rounded-none
           border
-          border-gray-200
-          bg-white
+          border-[var(--border)]
+          bg-[var(--surface)]
           px-5
           py-3.5
-          text-gray-800
-          placeholder:text-gray-400
+          text-[var(--ink)]
+          placeholder:text-[var(--ink-muted)]
 
           shadow-sm
 
           transition-all
           duration-300
 
-          focus:border-pink-500
-          focus:ring-4
-          focus:ring-pink-200
+          focus:border-[var(--burgundy)]
+          focus:ring-2
+          focus:ring-[var(--border)]
           focus:outline-none
 
           hover:border-pink-300
