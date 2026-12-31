@@ -40,7 +40,8 @@ function Header() {
             </button>
             {authStatus ? (
               <>
-                <Link to="/settings" className="px-3 text-sm font-semibold">Profile</Link>
+                <Link to="/profile" className="px-3 text-sm font-semibold">Profile</Link>
+                <Link to="/settings" className="px-2 text-sm font-semibold">Settings</Link>
                 <Link to="/add-post" className="inline-flex h-11 items-center gap-2 bg-[var(--burgundy)] px-5 text-xs font-bold uppercase tracking-[0.12em] text-white">
                   <Plus size={16} /> Write
                 </Link>
@@ -63,7 +64,7 @@ function Header() {
                 ["Discover", "/all-posts"],
                 ["Trending", "/all-posts?sort=trending"],
                 ["Stories", "/all-posts?sort=latest"],
-                ...(authStatus ? [["AI Studio", "/ai-studio"], ["Write", "/add-post"], ["Profile", "/settings"]] : [["Log in", "/login"], ["Join", "/signup"]]),
+                ...(authStatus ? [["AI Studio", "/ai-studio"], ["Write", "/add-post"], ["Profile", "/profile"], ["Settings", "/settings"]] : [["Log in", "/login"], ["Join", "/signup"]]),
               ].map(([label, path]) => (
                 <button key={path} type="button" onClick={() => closeAndNavigate(path)} className="border-b border-[var(--border)] py-4 text-left font-serif text-xl">
                   {label}

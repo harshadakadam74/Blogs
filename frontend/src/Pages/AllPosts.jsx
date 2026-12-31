@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const AllPosts = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const categories = [
     "All",
     "Technology",
@@ -16,16 +16,40 @@ const AllPosts = () => {
     "LifeStyle",
   ];
   const postsPerPage = 6;
+  const searchTerm = searchParams.get("search") || "";
+  const selectedCategory = searchParams.get("category") || "All";
+  const hasActiveFilters = Boolean(searchTerm.trim()) || selectedCategory !== "All";
+  const requestedSort = searchParams.get("sort");
+  const sortTerm = ["latest", "oldest", "popular", "trending"].includes(requestedSort)
+    ? requestedSort
+    : "latest";
+  const requestedPage = Number(searchParams.get("page"));
+  const currentPage = Number.isInteger(requestedPage) && requestedPage > 0
+    ? requestedPage
+    : 1;
 
-  const [posts, setPosts] = useState([]);
-  const [searchTerm, setSearchTerm] = useState(searchParams.get("search") || "");
-  const [selectedCategory, setSelectedCategory] = useState(searchParams.get("category") || "All");
-  const [sortTerm, setSortTerm] = useState(searchParams.get("sort") || "latest");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [loadState, setLoadState] = useState({ key: null, error: "" });
-  const requestKey = JSON.stringify([searchTerm, selectedCategory, sortTerm]);
+  const [loadState, setLoadState] = useState({
+    key: null,
+    posts: [],
+    total: 0,
+    pages: 1,
+    error: "",
+  });
+  const requestKey = JSON.stringify([searchTerm, selectedCategory, sortTerm, currentPage]);
   const loading = loadState.key !== requestKey;
   const loadError = loading ? "" : loadState.error;
+
+  const updateSearchParams = (updates, { resetPage = false, replace = false } = {}) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      Object.entries(updates).forEach(([key, value]) => {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      });
+      if (resetPage) next.delete("page");
+      return next;
+    }, { replace });
+  };
 
   useEffect(() => {
     let active = true;
@@ -33,64 +57,50 @@ const AllPosts = () => {
       search: searchTerm,
       category: selectedCategory,
       sort: sortTerm,
-      limit: 50,
+      page: currentPage,
+      limit: postsPerPage,
     })
       .then((result) => {
         if (active) {
-          setPosts(result?.documents ?? []);
-          setLoadState({ key: requestKey, error: "" });
+          const documents = Array.isArray(result?.documents) ? result.documents : [];
+          const total = Number.isFinite(result?.total) ? result.total : documents.length;
+          const pages = Math.max(
+            1,
+            Number.isFinite(result?.pages)
+              ? result.pages
+              : Math.ceil(total / postsPerPage),
+          );
+          setLoadState({ key: requestKey, posts: documents, total, pages, error: "" });
         }
       })
       .catch((error) => {
-        if (active) setLoadState({ key: requestKey, error: error.message || "Posts could not be loaded." });
+        if (active) {
+          setLoadState({
+            key: requestKey,
+            posts: [],
+            total: 0,
+            pages: 1,
+            error: error.message || "Posts could not be loaded.",
+          });
+        }
       });
     return () => {
       active = false;
     };
-  }, [searchTerm, selectedCategory, sortTerm, requestKey]);
+  }, [searchTerm, selectedCategory, sortTerm, currentPage, requestKey]);
 
-  const filteredPosts = posts.filter((post) => {
-    const searchValue = searchTerm.toLowerCase().trim();
-    const searchableText = [
-      post.title,
-      post.authorName,
-      post.category,
-      ...(Array.isArray(post.tags) ? post.tags : []),
-      post.content?.replace(/<[^>]+>/g, " "),
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
-    const matchesSearch = searchableText.includes(searchValue);
+  useEffect(() => {
+    if (loading || !loadState.total || currentPage <= loadState.pages) return;
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("page", String(loadState.pages));
+      return next;
+    }, { replace: true });
+  }, [currentPage, loadState.pages, loadState.total, loading, setSearchParams]);
 
-    if (selectedCategory === "All") {
-      return matchesSearch;
-    }
-
-    const postCategory = post.category || post.categories || "";
-    const normalizedCategory =
-      typeof postCategory === "string"
-        ? postCategory.toLowerCase()
-        : Array.isArray(postCategory)
-          ? postCategory.map((cat) => String(cat).toLowerCase())
-          : [];
-
-    const matchesCategory =
-      typeof normalizedCategory === "string"
-        ? normalizedCategory === selectedCategory.toLowerCase()
-        : normalizedCategory.includes(selectedCategory.toLowerCase());
-
-    return matchesSearch && matchesCategory;
-  });
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredPosts.length / postsPerPage),
-  );
-  const currentPosts = filteredPosts.slice(
-    (currentPage - 1) * postsPerPage,
-    currentPage * postsPerPage,
-  );
+  const posts = loading ? [] : loadState.posts;
+  const total = loading ? 0 : loadState.total;
+  const totalPages = loading ? 1 : loadState.pages;
 
   return (
     <main className="min-h-screen bg-[var(--paper)] py-8 text-[var(--ink)] sm:py-12">
@@ -120,8 +130,10 @@ const AllPosts = () => {
                     type="text"
                     value={searchTerm}
                     onChange={(event) => {
-                      setSearchTerm(event.target.value);
-                      setCurrentPage(1);
+                      updateSearchParams(
+                        { search: event.target.value },
+                        { resetPage: true, replace: true },
+                      );
                     }}
                     placeholder="Search stories, writers and topics"
                     className="min-w-0 flex-1 bg-transparent py-3.5 text-sm outline-none placeholder:text-[var(--ink-muted)]"
@@ -130,8 +142,10 @@ const AllPosts = () => {
                 <Button
                   type="button"
                   onClick={() => {
-                    setSearchTerm(searchTerm.trim());
-                    setCurrentPage(1);
+                    updateSearchParams(
+                      { search: searchTerm.trim() },
+                      { resetPage: true, replace: true },
+                    );
                   }}
                   className="rounded-none px-5 py-3 text-xs uppercase tracking-[0.12em]"
                 >
@@ -141,7 +155,10 @@ const AllPosts = () => {
                 <select
                   id="story-sort"
                   value={sortTerm}
-                  onChange={(event) => setSortTerm(event.target.value)}
+                  onChange={(event) => updateSearchParams(
+                    { sort: event.target.value === "latest" ? "" : event.target.value },
+                    { resetPage: true },
+                  )}
                   className="border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--ink)] outline-none focus:border-[var(--burgundy)]"
                 >
                   <option value="latest">Latest</option>
@@ -155,10 +172,10 @@ const AllPosts = () => {
                   <button
                     key={category}
                     type="button"
-                    onClick={() => {
-                      setSelectedCategory(category);
-                      setCurrentPage(1);
-                    }}
+                    onClick={() => updateSearchParams(
+                      { category: category === "All" ? "" : category },
+                      { resetPage: true },
+                    )}
                     aria-pressed={selectedCategory === category}
                     className={`border px-3.5 py-2 text-[10px] font-bold uppercase tracking-[0.1em] transition ${
                       selectedCategory === category
@@ -176,7 +193,7 @@ const AllPosts = () => {
           {loadError ? (
             <div className="my-10 border-l-2 border-[var(--burgundy)] bg-[var(--surface)] px-5 py-4 text-sm text-[var(--burgundy)]" role="alert">{loadError}</div>
           ) : loading ? (
-            <div className="grid gap-x-7 gap-y-10 py-8 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading stories">
+            <div className="grid gap-x-7 gap-y-10 py-8 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading stories" role="status">
               {[0, 1, 2, 3, 4, 5].map((item) => <div key={item} className="animate-pulse">
                 <div className="aspect-[4/3] bg-[var(--surface-muted)]" />
                 <div className="mt-5 h-3 w-1/3 bg-[var(--surface-muted)]" />
@@ -184,17 +201,17 @@ const AllPosts = () => {
                 <div className="mt-3 h-4 w-full bg-[var(--surface-muted)]" />
               </div>)}
             </div>
-          ) : filteredPosts.length > 0 ? (
+          ) : total > 0 ? (
             <>
               <div className="grid gap-x-7 gap-y-10 py-8 sm:grid-cols-2 lg:grid-cols-3">
-                {currentPosts.map((post) => <PostCard key={post.$id} {...post} />)}
+                {posts.map((post) => <PostCard key={post.$id} {...post} />)}
               </div>
               <nav className="flex flex-col items-center justify-between gap-4 border-t border-[var(--border)] py-5 text-sm sm:flex-row" aria-label="Story pagination">
-                <p className="text-[var(--ink-muted)]">Page {currentPage} of {totalPages} <span className="px-2">·</span>{filteredPosts.length} stories</p>
+                <p className="text-[var(--ink-muted)]">Page {currentPage} of {totalPages} <span className="px-2">·</span>{total} stories</p>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                    onClick={() => updateSearchParams({ page: currentPage > 2 ? String(currentPage - 1) : "" })}
                     disabled={currentPage === 1}
                     className="border border-[var(--border)] px-4 py-2 text-xs font-semibold transition hover:border-[var(--burgundy)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
@@ -202,7 +219,7 @@ const AllPosts = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                    onClick={() => updateSearchParams({ page: String(currentPage + 1) })}
                     disabled={currentPage === totalPages}
                     className="border border-[var(--burgundy)] bg-[var(--burgundy)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[var(--burgundy-deep)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
@@ -214,11 +231,21 @@ const AllPosts = () => {
           ) : (
             <div className="border-b border-[var(--border)] px-4 py-16 text-center sm:py-24">
               <Search size={26} className="mx-auto text-[var(--gold)]" />
-              <h2 className="mt-4 editorial-title text-3xl">{posts.length ? "No stories match your filters." : "No stories published yet."}</h2>
+              <h2 className="mt-4 editorial-title text-3xl">{hasActiveFilters ? "No stories match your filters." : "No stories published yet."}</h2>
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--ink-muted)]">
-                {posts.length ? "Try a different search or category to discover more of the journal." : "When writers publish, their stories will appear here."}
+                {hasActiveFilters ? "Try a different search or category to discover more of the journal." : "When writers publish, their stories will appear here."}
               </p>
-              {posts.length === 0 && <Link to="/add-post" className="mt-5 inline-flex border-b border-[var(--ink)] pb-1 text-xs font-bold uppercase tracking-[0.12em]">Write the first story</Link>}
+              {hasActiveFilters ? (
+                <button
+                  type="button"
+                  onClick={() => updateSearchParams({ search: "", category: "" }, { resetPage: true })}
+                  className="mt-5 border-b border-[var(--ink)] pb-1 text-xs font-bold uppercase tracking-[0.12em]"
+                >
+                  Clear filters
+                </button>
+              ) : (
+                <Link to="/add-post" className="mt-5 inline-flex border-b border-[var(--ink)] pb-1 text-xs font-bold uppercase tracking-[0.12em]">Write the first story</Link>
+              )}
             </div>
           )}
         </div>

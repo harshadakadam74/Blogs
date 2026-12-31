@@ -13,7 +13,6 @@ import {
   ChartLine,
 } from "lucide-react";
 
-import { LogoutBtn } from "../Components";
 import { login, logout } from "../Store/authSlice";
 
 function Settings() {
@@ -30,6 +29,8 @@ function Settings() {
   const [likedPosts, setLikedPosts] = useState(0);
   const [followers, setFollowers] = useState(0);
   const [following, setFollowing] = useState(0);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState("");
 
   useEffect(() => {
     if (!userData) return;
@@ -37,11 +38,15 @@ function Settings() {
     let isMounted = true;
 
     const fetchStats = async () => {
+      setStatsLoading(true);
       try {
-        const posts = await appwriteService.getPostsByUser(userData.$id);
-        const likes = await appwriteService.getUserLikes(userData.$id);
-        const followersRes = await appwriteService.getFollowers(userData.$id);
-        const followingRes = await appwriteService.getFollowing(userData.$id);
+        setStatsError("");
+        const [posts, likes, followersRes, followingRes] = await Promise.all([
+          appwriteService.getPostsByUser(userData.$id),
+          appwriteService.getUserLikes(userData.$id),
+          appwriteService.getFollowers(userData.$id),
+          appwriteService.getFollowing(userData.$id),
+        ]);
 
         if (!isMounted) return;
 
@@ -50,7 +55,9 @@ function Settings() {
         setFollowers(followersRes?.documents?.length ?? 0);
         setFollowing(followingRes?.documents?.length ?? 0);
       } catch (error) {
-        console.log("Settings fetch stats error:", error);
+        if (isMounted) setStatsError(error.message || "Account statistics could not be loaded.");
+      } finally {
+        if (isMounted) setStatsLoading(false);
       }
     };
 
@@ -97,7 +104,7 @@ function Settings() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#fafafa] to-white py-8">
+    <div className="editorial-page min-h-screen bg-[var(--paper)] py-8">
       <div className="max-w-4xl mx-auto px-4">
         <h1 className="text-2xl font-semibold text-center  text-gray-900 mb-5">
           {" "}
@@ -332,6 +339,7 @@ function Settings() {
               <h2 className="text-base font-semibold text-gray-900 mb-4">
                 Account Stats
               </h2>
+              {statsError && <p className="mb-3 text-sm text-[var(--burgundy)]" role="alert">{statsError}</p>}
 
               {/* Stats list */}
 
@@ -340,7 +348,7 @@ function Settings() {
                   <span className="text-sm text-gray-600">Posts</span>
 
                   <span className="text-sm font-semibold text-gray-900">
-                    {totalPosts}
+                    {statsLoading ? "Loading..." : statsError ? "—" : totalPosts}
                   </span>
                 </div>
 
@@ -348,7 +356,7 @@ function Settings() {
                   <span className="text-sm text-gray-600">Liked Posts</span>
 
                   <span className="text-sm font-semibold text-gray-900">
-                    {likedPosts}
+                    {statsLoading ? "Loading..." : statsError ? "—" : likedPosts}
                   </span>
                 </div>
 
@@ -356,7 +364,7 @@ function Settings() {
                   <span className="text-sm text-gray-600">Followers</span>
 
                   <span className="text-sm font-semibold text-gray-900">
-                    {followers}
+                    {statsLoading ? "Loading..." : statsError ? "—" : followers}
                   </span>
                 </div>
 
@@ -364,26 +372,12 @@ function Settings() {
                   <span className="text-sm text-gray-600">Following</span>
 
                   <span className="text-sm font-semibold text-gray-900">
-                    {following}
+                    {statsLoading ? "Loading..." : statsError ? "—" : following}
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white border border-gray-200 rounded-xl p-6">
-              {/* Header */}
-
-              <h2 className="text-base font-semibold text-gray-900 mb-4">
-                Danger Zone
-              </h2>
-
-              {/* Actions */}
-
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <LogoutBtn />
-              </div>
-              {actionError && <p className="mt-3 text-sm text-red-600" role="alert">{actionError}</p>}
-            </div>
           </div>
         </div>
       </div>
